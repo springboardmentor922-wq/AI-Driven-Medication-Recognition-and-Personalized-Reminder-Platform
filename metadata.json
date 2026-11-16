@@ -1,0 +1,8 @@
+{
+  "name": "PillSync",
+  "description": "Intelligent medicine reminder, OCR prescription recognition, adherence analytics, and AI refill prediction platform.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
