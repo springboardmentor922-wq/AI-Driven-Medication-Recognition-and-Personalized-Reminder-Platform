@@ -1,0 +1,52 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "PillSync: Start Full Stack (Vite + Flask)",
+      "type": "shell",
+      "command": "npm run dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "PillSync: Start Flask Backend Only",
+      "type": "shell",
+      "command": "python3 backend/app.py",
+      "windows": {
+        "command": "python backend/app.py"
+      },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "PillSync: Start Vite Frontend Only",
+      "type": "shell",
+      "command": "npx vite --port=3000 --host=0.0.0.0",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "PillSync: Install Dependencies (Node + Python)",
+      "type": "shell",
+      "command": "npm install && pip3 install -r backend/requirements.txt",
+      "windows": {
+        "command": "npm install && pip install -r backend/requirements.txt"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PillSync: Run Backend API Tests",
+      "type": "shell",
+      "command": "python3 backend/test_api.py",
+      "windows": {
+        "command": "python backend/test_api.py"
+      },
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}
