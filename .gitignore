@@ -1,0 +1,11 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Secrets and backups
+.env
+*.dump
+
+# Editor
+.vscode/
