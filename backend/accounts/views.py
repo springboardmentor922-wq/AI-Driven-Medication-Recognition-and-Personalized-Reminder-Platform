@@ -5,6 +5,7 @@ from rest_framework.views import APIView
 
 from .serializers import RegisterSerializer
 
+from .permissions import IsAdmin, IsCaregiver, IsPatient
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
@@ -21,4 +22,16 @@ class RegisterView(APIView):
                 "message": "Registration successful.",
             },
             status=status.HTTP_201_CREATED,
+        )
+
+class MeView(APIView):
+    def get(self, request):
+        user = request.user
+        return Response(
+            {
+                "id": user.id,
+                "full_name": user.full_name,
+                "email": user.email,
+                "role": user.role.name,
+            }
         )
