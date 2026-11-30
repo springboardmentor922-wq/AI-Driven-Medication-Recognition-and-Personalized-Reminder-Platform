@@ -4,7 +4,16 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .serializers import RegisterSerializer, CaregiverProfileSerializer, PatientProfileSerializer, AssignmentCreateSerializer, HealthConditionSerializer, PatientConditionSerializer
+from .serializers import (
+    RegisterSerializer, 
+    CaregiverProfileSerializer, 
+    PatientProfileSerializer, 
+    AssignmentCreateSerializer, 
+    HealthConditionSerializer, 
+    PatientConditionSerializer, 
+    AdminUserSerializer,
+)
+    
 from .permissions import IsAdmin, IsCaregiver, IsPatient
 from .models import User, CaregiverAssignment, HealthCondition
 
@@ -193,5 +202,16 @@ class CaregiverConditionDetailView(APIView):
             extra = {"notes_updated_by": request.user, "notes_updated_at": timezone.now()}
         serializer.save(**extra)
         return Response(serializer.data)
+
+
+class AdminUserListView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        qs = User.objects.select_related("role").order_by("id")
+        role = request.query_params.get("role")
+        if role:
+            qs = qs.filter(role__name=role)
+        return Response(AdminUserSerializer(qs, many=True).data)
 
 

@@ -39,6 +39,7 @@ class RegisterSerializer(serializers.Serializer):
             CaregiverProfile.objects.create(user=user)
         return user
 
+
 class PatientProfileSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(source="user.full_name")
     email = serializers.EmailField(source="user.email", read_only=True)
@@ -77,6 +78,7 @@ class CaregiverProfileSerializer(serializers.ModelSerializer):
             instance.user.save()
         return super().update(instance, validated_data)
 
+
 class AssignmentCreateSerializer(serializers.Serializer):
     caregiver_email = serializers.EmailField()
     patient_email = serializers.EmailField()
@@ -111,6 +113,7 @@ class AssignmentCreateSerializer(serializers.Serializer):
             assigned_by=self.context["request"].user,
         )
 
+
 class HealthConditionSerializer(serializers.ModelSerializer):
     class Meta:
         model = HealthCondition
@@ -127,7 +130,17 @@ class HealthConditionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("resolved_on cannot be before diagnosed_on.")
         return data
 
+
 class PatientConditionSerializer(HealthConditionSerializer):
     class Meta(HealthConditionSerializer.Meta):
         read_only_fields = ["id", "notes", "notes_updated_at"]
+
+
+class AdminUserSerializer(serializers.ModelSerializer):
+    role = serializers.CharField(source="role.name")
+
+    class Meta:
+        model = User
+        fields = ["id", "full_name", "email", "phone_number", "role", "is_active", "created_at"]
+
 
