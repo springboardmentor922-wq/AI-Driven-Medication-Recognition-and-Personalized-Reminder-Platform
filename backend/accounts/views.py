@@ -3,9 +3,10 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .serializers import RegisterSerializer, CaregiverProfileSerializer, PatientProfileSerializer
+from .serializers import RegisterSerializer, CaregiverProfileSerializer, PatientProfileSerializer, AssignmentCreateSerializer
 
 from .permissions import IsAdmin, IsCaregiver, IsPatient
+from .models import User
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
@@ -59,3 +60,36 @@ class MyProfileView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+class AdminAssignmentView(APIView):
+    permission_classes = [IsAdmin]
+
+    def post(self, request):
+        serializer = AssignmentCreateSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        a = serializer.save()
+        return Response({"id": a.id, "status": a.status, "message": "Caregiver assigned."}, status=201)
+
+class AdminUserStatusView(APIView):
+    permission_classes = [IsAdmin]
+
+    def patch(self, request, user_id):
+        try:
+            target = User.objects.select_related("role").get(pk=user_id)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."}, status=404)
+
+        if "is_active" not in request.data or not isinstance(request.data["is_active"], bool):
+            return Response({"detail": "Send is_active as true or false."}, status=400)
+        new_value = request.data["is_active"]
+
+        if not new_value:
+            if target.id == request.user.id:
+                return Response({"detail": "You cannot deactivate yourself."}, status=400)
+            others = User.objects.filter(role__name="admin", is_active=True).exclude(pk=target.pk)
+            if target.role.name == "admin" and not others.exists():
+                return Response({"detail": "Cannot deactivate the last active admin."}, status=400)
+
+        target.is_active = new_value
+        target.save(update_fields=["is_active", "updated_at"])
+        return Response({"id": target.id, "email": target.email, "is_active": target.is_active})    

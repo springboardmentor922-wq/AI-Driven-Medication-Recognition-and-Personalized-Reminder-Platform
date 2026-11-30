@@ -2,7 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import CaregiverProfile, PatientProfile, Role, User, HealthCondition
+from .models import CaregiverProfile, PatientProfile, Role, User, HealthCondition, CaregiverAssignment
 
 
 class RegisterSerializer(serializers.Serializer):
@@ -76,4 +76,38 @@ class CaregiverProfileSerializer(serializers.ModelSerializer):
         if user_data:
             instance.user.save()
         return super().update(instance, validated_data)
+
+class AssignmentCreateSerializer(serializers.Serializer):
+    caregiver_email = serializers.EmailField()
+    patient_email = serializers.EmailField()
+    relationship = serializers.CharField(required=False, allow_blank=True)
+    receives_alerts = serializers.BooleanField(default=True)
+
+    def validate(self, data):
+        try:
+            caregiver = User.objects.get(email__iexact=data["caregiver_email"], role__name="caregiver")
+        except User.DoesNotExist:
+            raise serializers.ValidationError({"caregiver_email": "No caregiver with this email."})
+        try:
+            patient = User.objects.get(email__iexact=data["patient_email"], role__name="patient")
+        except User.DoesNotExist:
+            raise serializers.ValidationError({"patient_email": "No patient with this email."})
+        data["caregiver_profile"] = caregiver.caregiver_profile
+        data["patient_profile"] = patient.patient_profile
+        if CaregiverAssignment.objects.filter(
+            caregiver_profile=data["caregiver_profile"], patient_profile=data["patient_profile"]
+        ).exists():
+            raise serializers.ValidationError("This caregiver is already assigned to this patient.")
+        return data
+
+    def create(self, data):
+        return CaregiverAssignment.objects.create(
+            caregiver_profile=data["caregiver_profile"],
+            patient_profile=data["patient_profile"],
+            relationship=data.get("relationship") or None,
+            receives_alerts=data["receives_alerts"],
+            status="active",
+            started_on=timezone.localdate(),
+            assigned_by=self.context["request"].user,
+        )
 
