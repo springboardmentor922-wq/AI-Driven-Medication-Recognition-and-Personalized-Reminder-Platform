@@ -1,41 +1,19 @@
 
 import os
 import re
-import shutil
 
 import easyocr
 import numpy as np
 import pymupdf
-import pytesseract
 
 from PIL import Image, ImageOps, ImageEnhance, ImageFilter
-from pytesseract import Output
 from pypdf import PdfReader
 
 from apps.prescriptions.models import Prescription, PrescriptionItem
 
 
-# Find the Tesseract executable.
-TESSERACT_PATH = (
-    shutil.which("tesseract")
-    or r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-)
-
-if os.path.isfile(TESSERACT_PATH):
-    pytesseract.pytesseract.tesseract_cmd = TESSERACT_PATH
-
-
 # Load EasyOCR only when needed.
 _ocr_reader = None
-
-MIN_OCR_CONFIDENCE = 0.35
-
-MED_LINE_PATTERN = re.compile(
-    r"(?P<name>[A-Za-z][A-Za-z0-9\-\s]{2,40}?)\s+"
-    r"(?P<strength>\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|IU))\b"
-    r"(?P<rest>.*)",
-    re.IGNORECASE,
-)
 
 
 def get_ocr_reader():
@@ -47,6 +25,14 @@ def get_ocr_reader():
         _ocr_reader = easyocr.Reader(["en"], gpu=False)
 
     return _ocr_reader
+
+
+MED_LINE_PATTERN = re.compile(
+    r"(?P<name>[A-Za-z][A-Za-z0-9\-\s]{2,40}?)\s+"
+    r"(?P<strength>\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|IU))\b"
+    r"(?P<rest>.*)",
+    re.IGNORECASE,
+)
 
 
 def preprocess_image(image):
@@ -66,68 +52,8 @@ def preprocess_image(image):
     return image
 
 
-def recognize_with_tesseract(image):
-    """Recognize printed text using Tesseract."""
-
-    if not os.path.isfile(TESSERACT_PATH):
-        return []
-
-    try:
-        data = pytesseract.image_to_data(
-            image,
-            config="--oem 3 --psm 6",
-            output_type=Output.DICT,
-        )
-
-        grouped_lines = {}
-
-        for index, word in enumerate(data["text"]):
-            word = word.strip()
-
-            try:
-                confidence = float(data["conf"][index])
-            except (ValueError, TypeError):
-                continue
-
-            if not word or confidence < 0:
-                continue
-
-            key = (
-                data["block_num"][index],
-                data["par_num"][index],
-                data["line_num"][index],
-            )
-
-            if key not in grouped_lines:
-                grouped_lines[key] = {
-                    "words": [],
-                    "confidence": [],
-                }
-
-            grouped_lines[key]["words"].append(word)
-            grouped_lines[key]["confidence"].append(confidence)
-
-        recognized_lines = []
-
-        for line in grouped_lines.values():
-            text = " ".join(line["words"])
-            confidence = (
-                sum(line["confidence"])
-                / len(line["confidence"])
-                / 100
-            )
-
-            recognized_lines.append((text, confidence))
-
-        return recognized_lines
-
-    except Exception as error:
-        print(f"Tesseract OCR error: {error}")
-        return []
-
-
 def recognize_with_easyocr(image):
-    """Recognize text using EasyOCR as a fallback."""
+    """Recognize text using EasyOCR."""
 
     try:
         image_array = np.array(image)
@@ -137,12 +63,13 @@ def recognize_with_easyocr(image):
             detail=1,
             paragraph=False,
         )
-
-        return [
+        recognized = [
             (text.strip(), float(confidence))
             for box, text, confidence in results
             if text.strip()
         ]
+        print("\n".join(text for text, _ in recognized))
+        return recognized
 
     except Exception as error:
         print(f"EasyOCR error: {error}")
@@ -150,32 +77,10 @@ def recognize_with_easyocr(image):
 
 
 def recognize_image(image):
-    """
-    Try Tesseract first.
-    Use EasyOCR if Tesseract returns no useful text.
-    """
+    """Recognize text from an image using EasyOCR."""
 
     image = preprocess_image(image)
-
-    tesseract_lines = recognize_with_tesseract(image)
-
-    if tesseract_lines:
-        average_confidence = sum(
-            confidence for text, confidence in tesseract_lines
-        ) / len(tesseract_lines)
-
-        if average_confidence >= MIN_OCR_CONFIDENCE:
-            print("OCR engine used: Tesseract")
-            return tesseract_lines
-
-    print("Tesseract confidence low. Trying EasyOCR.")
-
-    easyocr_lines = recognize_with_easyocr(image)
-
-    if easyocr_lines:
-        return easyocr_lines
-
-    return tesseract_lines
+    return recognize_with_easyocr(image)
 
 
 def extract_text_from_image(file_path: str) -> str:
