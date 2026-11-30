@@ -111,3 +111,23 @@ class AssignmentCreateSerializer(serializers.Serializer):
             assigned_by=self.context["request"].user,
         )
 
+class HealthConditionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = HealthCondition
+        fields = [
+            "id", "condition_name", "severity", "diagnosed_on",
+            "resolved_on", "notes", "notes_updated_at",
+        ]
+        read_only_fields = ["id", "notes_updated_at"]
+
+    def validate(self, data):
+        diagnosed = data.get("diagnosed_on")
+        resolved = data.get("resolved_on")
+        if diagnosed and resolved and resolved < diagnosed:
+            raise serializers.ValidationError("resolved_on cannot be before diagnosed_on.")
+        return data
+
+class PatientConditionSerializer(HealthConditionSerializer):
+    class Meta(HealthConditionSerializer.Meta):
+        read_only_fields = ["id", "notes", "notes_updated_at"]
+

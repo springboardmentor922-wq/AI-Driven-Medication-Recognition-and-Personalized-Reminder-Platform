@@ -1,12 +1,12 @@
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .serializers import RegisterSerializer, CaregiverProfileSerializer, PatientProfileSerializer, AssignmentCreateSerializer
-
+from .serializers import RegisterSerializer, CaregiverProfileSerializer, PatientProfileSerializer, AssignmentCreateSerializer, HealthConditionSerializer, PatientConditionSerializer
 from .permissions import IsAdmin, IsCaregiver, IsPatient
-from .models import User
+from .models import User, CaregiverAssignment, HealthCondition
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
@@ -25,6 +25,7 @@ class RegisterView(APIView):
             status=status.HTTP_201_CREATED,
         )
 
+
 class MeView(APIView):
     def get(self, request):
         user = request.user
@@ -36,6 +37,7 @@ class MeView(APIView):
                 "role": user.role.name,
             }
         )
+
 
 class MyProfileView(APIView):
     def get_target(self, request):
@@ -61,6 +63,7 @@ class MyProfileView(APIView):
         serializer.save()
         return Response(serializer.data)
 
+
 class AdminAssignmentView(APIView):
     permission_classes = [IsAdmin]
 
@@ -69,6 +72,7 @@ class AdminAssignmentView(APIView):
         serializer.is_valid(raise_exception=True)
         a = serializer.save()
         return Response({"id": a.id, "status": a.status, "message": "Caregiver assigned."}, status=201)
+
 
 class AdminUserStatusView(APIView):
     permission_classes = [IsAdmin]
@@ -92,4 +96,102 @@ class AdminUserStatusView(APIView):
 
         target.is_active = new_value
         target.save(update_fields=["is_active", "updated_at"])
-        return Response({"id": target.id, "email": target.email, "is_active": target.is_active})    
+        return Response({"id": target.id, "email": target.email, "is_active": target.is_active})
+
+
+class MyPatientsView(APIView):
+    permission_classes = [IsCaregiver]
+
+    def get(self, request):
+        assignments = (
+            CaregiverAssignment.objects
+            .filter(caregiver_profile=request.user.caregiver_profile, status="active")
+            .select_related("patient_profile__user")
+        )
+        data = [
+            {
+                "patient_profile_id": a.patient_profile_id,
+                "full_name": a.patient_profile.user.full_name,
+                "email": a.patient_profile.user.email,
+                "date_of_birth": a.patient_profile.date_of_birth,
+                "relationship": a.relationship,
+                "receives_alerts": a.receives_alerts,
+            }
+            for a in assignments
+        ]
+        return Response(data)    
+
+
+class MyConditionsView(APIView):
+    permission_classes = [IsPatient]
+
+    def get(self, request):
+        qs = HealthCondition.objects.filter(
+            patient_profile=request.user.patient_profile
+        ).order_by("-created_at")
+        return Response(PatientConditionSerializer(qs, many=True).data)
+
+    def post(self, request):
+        profile = request.user.patient_profile
+        serializer = PatientConditionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        name = serializer.validated_data["condition_name"]
+        if not serializer.validated_data.get("resolved_on") and HealthCondition.objects.filter(
+            patient_profile=profile, condition_name__iexact=name, resolved_on__isnull=True
+        ).exists():
+            return Response({"detail": "You already have this active condition."}, status=400)
+        serializer.save(patient_profile=profile)
+        return Response(serializer.data, status=201)
+
+
+class MyConditionDetailView(APIView):
+    permission_classes = [IsPatient]
+
+    def patch(self, request, pk):
+        try:
+            cond = HealthCondition.objects.get(pk=pk, patient_profile=request.user.patient_profile)
+        except HealthCondition.DoesNotExist:
+            return Response({"detail": "Not found."}, status=404)
+        serializer = PatientConditionSerializer(cond, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+def _has_active_assignment(user, patient_profile_id):
+    return CaregiverAssignment.objects.filter(
+        caregiver_profile=user.caregiver_profile,
+        patient_profile_id=patient_profile_id,
+        status="active",
+    ).exists()
+
+
+class CaregiverConditionsView(APIView):
+    permission_classes = [IsCaregiver]
+
+    def get(self, request, patient_profile_id):
+        if not _has_active_assignment(request.user, patient_profile_id):
+            return Response({"detail": "Not assigned to this patient."}, status=403)
+        qs = HealthCondition.objects.filter(patient_profile_id=patient_profile_id).order_by("-created_at")
+        return Response(HealthConditionSerializer(qs, many=True).data)
+
+
+class CaregiverConditionDetailView(APIView):
+    permission_classes = [IsCaregiver]
+
+    def patch(self, request, patient_profile_id, pk):
+        if not _has_active_assignment(request.user, patient_profile_id):
+            return Response({"detail": "Not assigned to this patient."}, status=403)
+        try:
+            cond = HealthCondition.objects.get(pk=pk, patient_profile_id=patient_profile_id)
+        except HealthCondition.DoesNotExist:
+            return Response({"detail": "Not found."}, status=404)
+        serializer = HealthConditionSerializer(cond, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        extra = {}
+        if "notes" in request.data:
+            extra = {"notes_updated_by": request.user, "notes_updated_at": timezone.now()}
+        serializer.save(**extra)
+        return Response(serializer.data)
+
+
