@@ -1,7 +1,8 @@
 import { Routes, Route, Navigate } from "react-router-dom";
-import Login from "./pages/Login";
 import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
 
 // Temporary placeholder, replaced by real dashboards later
 function Placeholder({ title }) {
@@ -25,6 +26,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
       <Route path="/patient" element={<ProtectedRoute role="patient"><Placeholder title="Patient Dashboard" /></ProtectedRoute>} />
       <Route path="/caregiver" element={<ProtectedRoute role="caregiver"><Placeholder title="Caregiver Dashboard" /></ProtectedRoute>} />
       <Route path="/admin" element={<ProtectedRoute role="admin"><Placeholder title="Admin Dashboard" /></ProtectedRoute>} />
