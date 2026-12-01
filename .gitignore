@@ -9,3 +9,7 @@ __pycache__/
 
 # Editor
 .vscode/
+
+node_modules/
+frontend/.env
+dist/
