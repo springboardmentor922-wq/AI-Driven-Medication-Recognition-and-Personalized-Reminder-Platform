@@ -3,18 +3,13 @@ import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import DashboardLayout from "./components/DashboardLayout";
 
-// Temporary placeholder, replaced by real dashboards later
 function Placeholder({ title }) {
-  const { user, logout } = useAuth();
   return (
-    <div className="p-8 space-y-3">
-      <h1 className="text-2xl font-bold">{title}</h1>
-      <p>Logged in as {user?.full_name} ({user?.role})</p>
-      <button onClick={logout} className="rounded bg-slate-800 text-white px-4 py-2">
-        Log out
-      </button>
-    </div>
+    <DashboardLayout title={title} subtitle="Layout test">
+      <p className="text-slate-600">Page content goes here.</p>
+    </DashboardLayout>
   );
 }
 
