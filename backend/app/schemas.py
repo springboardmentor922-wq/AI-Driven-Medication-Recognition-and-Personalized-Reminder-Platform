@@ -46,3 +46,6 @@ class ProfileResponse(BaseModel):
 
     class Config:
         from_attributes = True
+        
+class CaregiverLinkCreate(BaseModel):
+    caregiver_email: EmailStr

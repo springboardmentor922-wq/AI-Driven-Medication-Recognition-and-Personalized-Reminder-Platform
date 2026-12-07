@@ -1,0 +1,64 @@
+/* PillSync: Caregiver + Admin dashboards (builds on App.css variables and classes) */
+
+.dash-table-wrap { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.data-table th {
+  padding: 8px 10px; text-align: left; font-size: 0.78rem; font-weight: 600;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft);
+}
+.data-table td { padding: 12px 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+.data-table .select-inline { width: auto; padding: 6px 10px; }
+
+.toolbar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.toolbar input { flex: 1; min-width: 200px; width: auto; }
+.toolbar select { width: auto; min-width: 150px; }
+
+.link-form { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.link-form > div { flex: 1; min-width: 200px; }
+
+/* Patient cards (caregiver overview) */
+.patient-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 22px; margin-bottom: 22px; }
+.patient-card { margin: 0; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+.patient-card:hover { transform: translateY(-2px); box-shadow: 0 18px 44px rgba(42, 143, 148, 0.16); }
+.patient-top { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+.patient-top h2 { margin: 0; font-size: 1.2rem; }
+.patient-top .meter-label { font-size: 0.85rem; }
+.chip-line { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.warn-chip { padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: #fff4d6; color: #8a5a00; }
+.warn-chip.red { background: #fde8e8; color: #b42318; }
+.warn-chip.green { background: rgba(63, 181, 163, 0.18); color: var(--teal-deep); }
+
+.patient-picker { display: flex; flex-direction: column; gap: 6px; }
+.patient-picker .sidebar-btn { justify-content: space-between; }
+
+.info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 8px; }
+.info-grid div { padding: 12px 14px; border-radius: 14px; background: rgba(42, 143, 148, 0.07); }
+.info-grid small { display: block; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+.info-grid span { font-weight: 500; overflow-wrap: anywhere; }
+
+.section-title { margin: 22px 0 4px; font-size: 1rem; font-weight: 600; color: var(--teal-deep); }
+
+/* 7-day bars */
+.bars { display: flex; align-items: flex-end; gap: 12px; height: 170px; padding-top: 10px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; }
+.bar-stack { width: 100%; max-width: 46px; display: flex; flex-direction: column-reverse; border-radius: 9px; overflow: hidden; background: rgba(42, 143, 148, 0.08); min-height: 4px; }
+.bar-taken { background: #2fb59b; }
+.bar-missed { background: #e5574e; }
+.bar-label { font-size: 0.78rem; color: var(--ink-soft); }
+
+.role-pill { padding: 3px 11px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; text-transform: capitalize; }
+.role-pill.patient { background: rgba(63, 181, 163, 0.18); color: var(--teal-deep); }
+.role-pill.caregiver { background: rgba(59, 143, 208, 0.15); color: #1f5f99; }
+.role-pill.admin { background: #ece6fb; color: #5b3fa8; }
+
+.btn-danger { width: auto; margin: 0; padding: 7px 14px; border-radius: 999px; font-size: 0.85rem; color: #b42318; background: #fde8e8; box-shadow: none; }
+.btn-danger:hover { background: #fbd5d3; }
+
+.filter-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.filter-row .chip { padding: 6px 14px; font-size: 0.82rem; }
+
+.legend-inline { display: flex; gap: 18px; font-size: 0.85rem; color: var(--ink-soft); margin-top: 10px; }
+
+@media (max-width: 960px) {
+  .patient-grid { grid-template-columns: 1fr; }
+}
