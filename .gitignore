@@ -1,35 +1,36 @@
-# dependencies
-node_modules/
-.pnp
-.pnp.js
 
-# testing
-coverage/
+# Dependencies (entire repository)
+**/node_modules/
+**/.pnp
+**/.pnp.js
 
-# next.js
-.next/
-out/
+# Testing
+**/coverage/
 
-# production
-build/
+# Next.js (entire repository)
+**/.next/
+**/out/
 
-# misc
-.DS_Store
-*.pem
+# Production builds
+**/build/
 
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+# Misc
+**/.DS_Store
+**/*.pem
 
-# local env files
-.env*.local
-.env.local
-.env
+# Debug logs
+**/npm-debug.log*
+**/yarn-debug.log*
+**/yarn-error.log*
 
-# vercel
-.vercel
+# Environment files
+**/.env
+**/.env.*
+**/.env*.local
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# Vercel
+**/.vercel/
+
+# TypeScript
+**/*.tsbuildinfo
+**/next-env.d.ts
