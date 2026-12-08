@@ -1,0 +1,778 @@
+{
+  "users": [
+    {
+      "id": "usr_pat_001",
+      "name": "Rajesh Kumar",
+      "email": "patient@pillsync.gov.in",
+      "passwordHash": "$2b$10$wE0v2.7iV98bYF1lDkFkse1qN9.r4k7b9WvX6a.v7x6M4x3O2z1K.",
+      "role": "patient",
+      "status": "active",
+      "contactNumber": "+91 98765 43210",
+      "dateOfBirth": "1968-05-14",
+      "createdAt": "2026-09-15T09:00:00.000Z",
+      "updatedAt": "2026-09-15T09:00:00.000Z"
+    },
+    {
+      "id": "usr_pat_002",
+      "name": "Meenakshi Sundaram",
+      "email": "meenakshi.s@pillsync.gov.in",
+      "passwordHash": "$2b$10$wE0v2.7iV98bYF1lDkFkse1qN9.r4k7b9WvX6a.v7x6M4x3O2z1K.",
+      "role": "patient",
+      "status": "active",
+      "contactNumber": "+91 94432 10987",
+      "dateOfBirth": "1954-11-20",
+      "createdAt": "2026-10-01T10:15:00.000Z",
+      "updatedAt": "2026-10-01T10:15:00.000Z"
+    },
+    {
+      "id": "usr_cg_001",
+      "name": "Sunita Sharma",
+      "email": "caregiver@pillsync.gov.in",
+      "passwordHash": "$2b$10$wE0v2.7iV98bYF1lDkFkse1qN9.r4k7b9WvX6a.v7x6M4x3O2z1K.",
+      "role": "caregiver",
+      "status": "active",
+      "contactNumber": "+91 98123 45678",
+      "createdAt": "2026-09-20T11:30:00.000Z",
+      "updatedAt": "2026-09-20T11:30:00.000Z"
+    },
+    {
+      "id": "usr_cg_002",
+      "name": "Amitabh Verma",
+      "email": "amitabh.v@pillsync.gov.in",
+      "passwordHash": "$2b$10$wE0v2.7iV98bYF1lDkFkse1qN9.r4k7b9WvX6a.v7x6M4x3O2z1K.",
+      "role": "caregiver",
+      "status": "inactive",
+      "contactNumber": "+91 97654 32109",
+      "createdAt": "2026-10-05T14:00:00.000Z",
+      "updatedAt": "2026-10-05T14:00:00.000Z"
+    },
+    {
+      "id": "usr_adm_001",
+      "name": "Dr. V. Swaminathan (Administrator)",
+      "email": "admin@pillsync.gov.in",
+      "passwordHash": "$2b$10$wE0v2.7iV98bYF1lDkFkse1qN9.r4k7b9WvX6a.v7x6M4x3O2z1K.",
+      "role": "admin",
+      "status": "active",
+      "contactNumber": "+91 11 2345 6789",
+      "createdAt": "2026-08-01T08:00:00.000Z",
+      "updatedAt": "2026-08-01T08:00:00.000Z"
+    }
+  ],
+  "medicines": [
+    {
+      "id": "med_001",
+      "patientId": "usr_pat_001",
+      "name": "Metformin Hydrochloride",
+      "strength": "500 mg",
+      "dosagePerIntake": 1,
+      "dosageUnit": "tablet",
+      "frequency": "twice_daily",
+      "instructions": "Take 1 tablet after meals (breakfast and dinner).",
+      "startDate": "2026-10-01",
+      "endDate": null,
+      "initialStock": 60,
+      "currentStock": 25,
+      "lowStockThreshold": 10,
+      "status": "active",
+      "notes": "Prescribed by Dr. K. Patel (OPD).",
+      "createdAt": "2026-10-01T09:00:00.000Z"
+    },
+    {
+      "id": "med_002",
+      "patientId": "usr_pat_001",
+      "name": "Amlodipine Besylate",
+      "strength": "5 mg",
+      "dosagePerIntake": 1,
+      "dosageUnit": "tablet",
+      "frequency": "once_daily",
+      "instructions": "Take 1 tablet in the morning with water.",
+      "startDate": "2026-10-01",
+      "endDate": null,
+      "initialStock": 30,
+      "currentStock": 4,
+      "lowStockThreshold": 7,
+      "status": "active",
+      "notes": "Hypertension maintenance dose.",
+      "createdAt": "2026-10-01T09:00:00.000Z"
+    },
+    {
+      "id": "med_003",
+      "patientId": "usr_pat_001",
+      "name": "Atorvastatin Calcium",
+      "strength": "10 mg",
+      "dosagePerIntake": 1,
+      "dosageUnit": "tablet",
+      "frequency": "once_daily",
+      "instructions": "Take 1 tablet at night before sleeping.",
+      "startDate": "2026-10-01",
+      "endDate": null,
+      "initialStock": 30,
+      "currentStock": 22,
+      "lowStockThreshold": 7,
+      "status": "active",
+      "notes": "Lipid management.",
+      "createdAt": "2026-10-01T09:00:00.000Z"
+    },
+    {
+      "id": "med_004",
+      "patientId": "usr_pat_001",
+      "name": "Amoxicillin Trihydrate",
+      "strength": "500 mg",
+      "dosagePerIntake": 1,
+      "dosageUnit": "capsule",
+      "frequency": "three_times_daily",
+      "instructions": "Complete full 5-day course.",
+      "startDate": "2026-10-10",
+      "endDate": "2026-10-15",
+      "initialStock": 15,
+      "currentStock": 0,
+      "lowStockThreshold": 3,
+      "status": "completed",
+      "notes": "Post-dental extraction antibiotic.",
+      "createdAt": "2026-10-10T09:00:00.000Z"
+    },
+    {
+      "id": "med_005",
+      "patientId": "usr_pat_002",
+      "name": "Losartan Potassium",
+      "strength": "50 mg",
+      "dosagePerIntake": 1,
+      "dosageUnit": "tablet",
+      "frequency": "once_daily",
+      "instructions": "Take in the morning with breakfast.",
+      "startDate": "2026-09-01",
+      "endDate": null,
+      "initialStock": 60,
+      "currentStock": 12,
+      "lowStockThreshold": 10,
+      "status": "active",
+      "notes": "Elderly hypertension protocol.",
+      "createdAt": "2026-09-01T10:00:00.000Z"
+    },
+    {
+      "id": "med_1796120263368_6k2sc",
+      "patientId": "usr_pat_001",
+      "name": "Metformin Hydrochloride IP",
+      "strength": "500 mg",
+      "usage": "",
+      "dosagePerIntake": 1,
+      "dosageUnit": "tablet",
+      "frequency": "twice_daily",
+      "instructions": "",
+      "startDate": "2026-12-01",
+      "endDate": null,
+      "initialStock": 60,
+      "currentStock": 60,
+      "lowStockThreshold": 7,
+      "status": "active",
+      "notes": "Added via confirmed OCR prescription scan (Metformin_Prescription_Slip.png).",
+      "createdAt": "2026-12-01T10:17:43.368Z",
+      "updatedAt": "2026-12-01T10:17:43.368Z"
+    },
+    {
+      "id": "med_1796120988344_5rr6n",
+      "patientId": "usr_pat_001",
+      "name": "Metformin Hydrochloride IP",
+      "strength": "500 mg",
+      "usage": "",
+      "dosagePerIntake": 1,
+      "dosageUnit": "tablet",
+      "frequency": "twice_daily",
+      "instructions": "",
+      "startDate": "2026-12-01",
+      "endDate": null,
+      "initialStock": 60,
+      "currentStock": 60,
+      "lowStockThreshold": 7,
+      "status": "active",
+      "notes": "Added via confirmed OCR prescription scan (Metformin_Prescription_Slip.png).",
+      "createdAt": "2026-12-01T10:29:48.344Z",
+      "updatedAt": "2026-12-01T10:29:48.344Z"
+    },
+    {
+      "id": "med_1796120994055_dj1ug",
+      "patientId": "test_freq_sync_1796120994055",
+      "name": "Meftal-P",
+      "strength": "100mg",
+      "usage": "",
+      "dosagePerIntake": 1,
+      "dosageUnit": "tablet",
+      "frequency": "twice_daily",
+      "instructions": "",
+      "startDate": "2026-12-01",
+      "endDate": null,
+      "initialStock": 30,
+      "currentStock": 30,
+      "lowStockThreshold": 7,
+      "status": "active",
+      "notes": "",
+      "createdAt": "2026-12-01T10:29:54.056Z",
+      "updatedAt": "2026-12-01T10:29:54.072Z"
+    },
+    {
+      "id": "med_1796128994528_8tjti",
+      "patientId": "usr_pat_001",
+      "name": "Metformin Hydrochloride IP",
+      "strength": "500 mg",
+      "usage": "",
+      "dosagePerIntake": 1,
+      "dosageUnit": "tablet",
+      "frequency": "twice_daily",
+      "instructions": "",
+      "startDate": "2026-12-01",
+      "endDate": null,
+      "initialStock": 60,
+      "currentStock": 60,
+      "lowStockThreshold": 7,
+      "status": "active",
+      "notes": "Added via confirmed OCR prescription scan (Metformin_Prescription_Slip.png).",
+      "createdAt": "2026-12-01T12:43:14.528Z",
+      "updatedAt": "2026-12-01T12:43:14.528Z"
+    }
+  ],
+  "schedules": [
+    {
+      "id": "sch_001",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "times": [
+        "09:00",
+        "21:00"
+      ],
+      "startDate": "2026-10-01",
+      "endDate": null,
+      "timezone": "Asia/Kolkata",
+      "status": "active",
+      "updatedAt": "2026-12-01T12:43:14.536Z"
+    },
+    {
+      "id": "sch_002",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_002",
+      "times": [
+        "08:30"
+      ],
+      "startDate": "2026-10-01",
+      "endDate": null,
+      "timezone": "Asia/Kolkata",
+      "status": "active"
+    },
+    {
+      "id": "sch_003",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_003",
+      "times": [
+        "21:30"
+      ],
+      "startDate": "2026-10-01",
+      "endDate": null,
+      "timezone": "Asia/Kolkata",
+      "status": "active"
+    },
+    {
+      "id": "sch_005",
+      "patientId": "usr_pat_002",
+      "medicineId": "med_005",
+      "times": [
+        "09:00"
+      ],
+      "startDate": "2026-09-01",
+      "endDate": null,
+      "timezone": "Asia/Kolkata",
+      "status": "active"
+    },
+    {
+      "id": "sch_1796120263368_6k2sc",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1796120263368_6k2sc",
+      "times": [
+        "08:30",
+        "20:30"
+      ],
+      "startDate": "2026-12-01",
+      "endDate": null,
+      "timezone": "Asia/Kolkata",
+      "status": "active",
+      "createdAt": "2026-12-01T10:17:43.368Z"
+    },
+    {
+      "id": "sch_1796120988344_5rr6n",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1796120988344_5rr6n",
+      "times": [
+        "08:30",
+        "20:30"
+      ],
+      "startDate": "2026-12-01",
+      "endDate": null,
+      "timezone": "Asia/Kolkata",
+      "status": "active",
+      "createdAt": "2026-12-01T10:29:48.344Z"
+    },
+    {
+      "id": "sch_1796120994056_dj1ug",
+      "patientId": "test_freq_sync_1796120994055",
+      "medicineId": "med_1796120994055_dj1ug",
+      "times": [
+        "08:30",
+        "20:30"
+      ],
+      "startDate": "2026-12-01",
+      "endDate": null,
+      "timezone": "Asia/Kolkata",
+      "status": "active",
+      "createdAt": "2026-12-01T10:29:54.056Z",
+      "updatedAt": "2026-12-01T10:29:54.074Z"
+    },
+    {
+      "id": "sch_1796128994528_8tjti",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1796128994528_8tjti",
+      "times": [
+        "08:30",
+        "20:30"
+      ],
+      "startDate": "2026-12-01",
+      "endDate": null,
+      "timezone": "Asia/Kolkata",
+      "status": "active",
+      "createdAt": "2026-12-01T12:43:14.528Z"
+    }
+  ],
+  "doseLogs": [
+    {
+      "id": "dose_today_01",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "08:30",
+      "date": "2026-11-22",
+      "status": "taken",
+      "takenAt": "2026-11-22T14:35:28.495Z",
+      "snoozedUntil": null,
+      "notes": "Taken on time with warm water."
+    },
+    {
+      "id": "dose_today_02",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_002",
+      "scheduleId": "sch_002",
+      "scheduledTime": "08:30",
+      "date": "2026-11-22",
+      "status": "taken",
+      "takenAt": "2026-11-22T14:35:28.495Z",
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_today_03",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "20:30",
+      "date": "2026-11-22",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_today_04",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_003",
+      "scheduleId": "sch_003",
+      "scheduledTime": "21:30",
+      "date": "2026-11-22",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_hist_01",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "08:30",
+      "date": "2026-11-17",
+      "status": "taken",
+      "takenAt": "2026-11-17T08:35:00.000Z"
+    },
+    {
+      "id": "dose_hist_02",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "20:30",
+      "date": "2026-11-17",
+      "status": "taken",
+      "takenAt": "2026-11-17T20:40:00.000Z"
+    },
+    {
+      "id": "dose_hist_03",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_002",
+      "scheduleId": "sch_002",
+      "scheduledTime": "08:30",
+      "date": "2026-11-17",
+      "status": "taken",
+      "takenAt": "2026-11-17T08:32:00.000Z"
+    },
+    {
+      "id": "dose_hist_04",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_003",
+      "scheduleId": "sch_003",
+      "scheduledTime": "21:30",
+      "date": "2026-11-17",
+      "status": "missed",
+      "notes": "Fell asleep early."
+    },
+    {
+      "id": "dose_hist_05",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "08:30",
+      "date": "2026-11-16",
+      "status": "taken",
+      "takenAt": "2026-11-16T08:45:00.000Z"
+    },
+    {
+      "id": "dose_hist_06",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "20:30",
+      "date": "2026-11-16",
+      "status": "taken",
+      "takenAt": "2026-11-16T20:30:00.000Z"
+    },
+    {
+      "id": "dose_hist_07",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_002",
+      "scheduleId": "sch_002",
+      "scheduledTime": "08:30",
+      "date": "2026-11-16",
+      "status": "taken",
+      "takenAt": "2026-11-16T08:30:00.000Z"
+    },
+    {
+      "id": "dose_hist_08",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_003",
+      "scheduleId": "sch_003",
+      "scheduledTime": "21:30",
+      "date": "2026-11-16",
+      "status": "taken",
+      "takenAt": "2026-11-16T21:35:00.000Z"
+    },
+    {
+      "id": "dose_1796120263205_sch_001_0",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "08:30",
+      "date": "2026-12-01",
+      "status": "taken",
+      "takenAt": "2026-12-01T12:43:14.385Z",
+      "snoozedUntil": null,
+      "notes": "Taken on time"
+    },
+    {
+      "id": "dose_1796120263205_sch_001_1",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "20:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1796120263205_sch_002_0",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_002",
+      "scheduleId": "sch_002",
+      "scheduledTime": "08:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1796120263205_sch_003_0",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_003",
+      "scheduleId": "sch_003",
+      "scheduledTime": "21:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1796120263368_0_6k2sc",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1796120263368_6k2sc",
+      "scheduleId": "sch_1796120263368_6k2sc",
+      "scheduledTime": "08:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null,
+      "createdAt": "2026-12-01T10:17:43.368Z"
+    },
+    {
+      "id": "dose_1796120263368_1_6k2sc",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1796120263368_6k2sc",
+      "scheduleId": "sch_1796120263368_6k2sc",
+      "scheduledTime": "20:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null,
+      "createdAt": "2026-12-01T10:17:43.368Z"
+    },
+    {
+      "id": "dose_1796120988191_sch_001_0_zg3x7",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "09:00",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1796120988191_sch_001_1_zg3x7",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "21:00",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1796120988344_0_5rr6n",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1796120988344_5rr6n",
+      "scheduleId": "sch_1796120988344_5rr6n",
+      "scheduledTime": "08:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null,
+      "createdAt": "2026-12-01T10:29:48.344Z"
+    },
+    {
+      "id": "dose_1796120988344_1_5rr6n",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1796120988344_5rr6n",
+      "scheduleId": "sch_1796120988344_5rr6n",
+      "scheduledTime": "20:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null,
+      "createdAt": "2026-12-01T10:29:48.344Z"
+    },
+    {
+      "id": "dose_1796120994056_0_dj1ug",
+      "patientId": "test_freq_sync_1796120994055",
+      "medicineId": "med_1796120994055_dj1ug",
+      "scheduleId": "sch_1796120994056_dj1ug",
+      "scheduledTime": "08:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null,
+      "createdAt": "2026-12-01T10:29:54.056Z"
+    },
+    {
+      "id": "dose_1796120994067_1_yfxi4",
+      "patientId": "test_freq_sync_1796120994055",
+      "medicineId": "med_1796120994055_dj1ug",
+      "scheduleId": "sch_1796120994056_dj1ug",
+      "scheduledTime": "20:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null,
+      "createdAt": "2026-12-01T10:29:54.067Z"
+    },
+    {
+      "id": "dose_1796128994528_0_8tjti",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1796128994528_8tjti",
+      "scheduleId": "sch_1796128994528_8tjti",
+      "scheduledTime": "08:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null,
+      "createdAt": "2026-12-01T12:43:14.528Z"
+    },
+    {
+      "id": "dose_1796128994528_1_8tjti",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1796128994528_8tjti",
+      "scheduleId": "sch_1796128994528_8tjti",
+      "scheduledTime": "20:30",
+      "date": "2026-12-01",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null,
+      "createdAt": "2026-12-01T12:43:14.528Z"
+    }
+  ],
+  "prescriptions": [
+    {
+      "id": "rx_001",
+      "patientId": "usr_pat_001",
+      "fileName": "Govt_Cardiology_Clinic_Slip_Nov2026.png",
+      "fileUrl": "/placeholder-prescription.png",
+      "uploadedAt": "2026-11-01T11:20:00.000Z",
+      "status": "confirmed",
+      "extractedData": {
+        "medicine_name": {
+          "value": "Metformin Hydrochloride",
+          "confidence": 0.94
+        },
+        "strength": {
+          "value": "500 mg",
+          "confidence": 0.91
+        },
+        "dosage": {
+          "value": "1 tablet",
+          "confidence": 0.96
+        },
+        "frequency": {
+          "value": "twice_daily",
+          "confidence": 0.88
+        },
+        "quantity": {
+          "value": "60 tablets",
+          "confidence": 0.85
+        },
+        "instructions": {
+          "value": "After meals (morning and night)",
+          "confidence": 0.82
+        }
+      },
+      "confirmedAt": "2026-11-01T11:25:00.000Z",
+      "reviewNotes": "Confirmed by patient against signed prescription."
+    }
+  ],
+  "caregiverAssignments": [
+    {
+      "id": "cg_assign_001",
+      "patientId": "usr_pat_001",
+      "patientName": "Rajesh Kumar",
+      "patientEmail": "patient@pillsync.gov.in",
+      "caregiverId": "usr_cg_001",
+      "caregiverName": "Sunita Sharma",
+      "caregiverEmail": "caregiver@pillsync.gov.in",
+      "status": "active",
+      "createdAt": "2026-09-25T14:30:00.000Z",
+      "permissions": "read_only"
+    },
+    {
+      "id": "cg_assign_002",
+      "patientId": "usr_pat_002",
+      "patientName": "Meenakshi Sundaram",
+      "patientEmail": "meenakshi.s@pillsync.gov.in",
+      "caregiverId": "usr_cg_001",
+      "caregiverName": "Sunita Sharma",
+      "caregiverEmail": "caregiver@pillsync.gov.in",
+      "status": "active",
+      "createdAt": "2026-10-12T16:00:00.000Z",
+      "permissions": "read_only"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "notif_001",
+      "userId": "usr_pat_001",
+      "type": "low_stock",
+      "title": "Low Stock Alert: Amlodipine Besylate",
+      "message": "You have 4 tablets remaining (~4 days of supply). Please request a refill.",
+      "isRead": false,
+      "createdAt": "2026-11-22T14:35:28.495Z"
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "audit_1796128994541",
+      "adminId": "usr_adm_001",
+      "adminName": "Dr. V. Swaminathan (Administrator)",
+      "action": "SYSTEM_SETTINGS_UPDATE",
+      "target": "Platform Configuration",
+      "timestamp": "2026-12-01T12:43:14.541Z",
+      "details": "Platform administrative thresholds updated."
+    },
+    {
+      "id": "audit_1796120988362",
+      "adminId": "usr_adm_001",
+      "adminName": "Dr. V. Swaminathan (Administrator)",
+      "action": "SYSTEM_SETTINGS_UPDATE",
+      "target": "Platform Configuration",
+      "timestamp": "2026-12-01T10:29:48.362Z",
+      "details": "Platform administrative thresholds updated."
+    },
+    {
+      "id": "audit_1796120263383",
+      "adminId": "usr_adm_001",
+      "adminName": "Dr. V. Swaminathan (Administrator)",
+      "action": "SYSTEM_SETTINGS_UPDATE",
+      "target": "Platform Configuration",
+      "timestamp": "2026-12-01T10:17:43.383Z",
+      "details": "Platform administrative thresholds updated."
+    },
+    {
+      "id": "audit_001",
+      "adminId": "usr_adm_001",
+      "adminName": "Dr. V. Swaminathan (Administrator)",
+      "action": "ACCOUNT_STATUS_CHANGE",
+      "target": "usr_cg_002 (Amitabh Verma)",
+      "timestamp": "2026-10-15T11:00:00.000Z",
+      "details": "Account deactivated pending verification."
+    },
+    {
+      "id": "audit_002",
+      "adminId": "usr_adm_001",
+      "adminName": "Dr. V. Swaminathan (Administrator)",
+      "action": "SYSTEM_INITIALIZATION",
+      "target": "Platform Gateway",
+      "timestamp": "2026-08-01T08:00:00.000Z",
+      "details": "Initial national healthcare system seed completed."
+    }
+  ],
+  "settings": {
+    "gracePeriodMinutes": 60,
+    "lowStockThresholdDays": 7,
+    "ocrConfidenceThreshold": 0.7,
+    "reminderWindowMinutes": 15,
+    "maxSnoozeMinutes": 30,
+    "defaultLowStockDays": 10
+  }
+}
