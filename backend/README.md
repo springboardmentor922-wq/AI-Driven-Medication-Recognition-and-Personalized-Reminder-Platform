@@ -84,7 +84,7 @@ Compliant with **PillSync MVP Requirements & Technical Specification v1.0**.
 |------|-------|----------|---------|
 | **Patient** | `patient@pillsync.gov.in` | `Password123!` | Rajesh Kumar (Hypertension & Diabetes management) |
 | **Caregiver** | `caregiver@pillsync.gov.in` | `Password123!` | Sunita Sharma (Authorized read-only caregiver) |
-| **Admin** | `admin@pillsync.gov.in` | `Admin123!` | Dr. V. Swaminathan (National Health Authority Official) |
+| **Admin** | `admin@pillsync.gov.in` | `Password123!` | Dr. V. Swaminathan (National Health Authority Official) |
 
 ---
 

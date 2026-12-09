@@ -315,9 +315,24 @@ export const api = {
       return Array.isArray(res.data) ? res.data : [];
     },
 
+    createAssignment: async (assignmentData) => {
+      const res = await apiClient.post("/admin/assignments", assignmentData);
+      return res.data;
+    },
+
+    updateAssignment: async (id, updateData) => {
+      const res = await apiClient.patch(`/admin/assignments/${id}`, updateData);
+      return res.data;
+    },
+
     getActivity: async () => {
       const res = await apiClient.get("/admin/activity");
       return Array.isArray(res.data) ? res.data : [];
+    },
+
+    getAnalytics: async () => {
+      const res = await apiClient.get("/admin/analytics");
+      return res.data;
     },
 
     getSettings: async () => {

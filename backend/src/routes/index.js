@@ -109,8 +109,17 @@ router.get("/admin/users", authenticate, authorizeRoles("admin"), adminControlle
 router.get("/admin/users/:id", authenticate, authorizeRoles("admin"), adminController.getUserById);
 router.patch("/admin/users/:id/status", authenticate, authorizeRoles("admin"), adminController.updateUserStatus);
 router.get("/admin/assignments", authenticate, authorizeRoles("admin"), adminController.getAssignments);
+router.post(
+  "/admin/assignments",
+  authenticate,
+  authorizeRoles("admin"),
+  validateRequest(["patientId", "caregiverId"]),
+  adminController.createAssignment
+);
+router.patch("/admin/assignments/:id", authenticate, authorizeRoles("admin"), adminController.updateAssignment);
 router.get("/admin/activity", authenticate, authorizeRoles("admin"), adminController.getActivity);
-router.get("/admin/reports", authenticate, authorizeRoles("admin"), adminController.getSettings);
+router.get("/admin/reports", authenticate, authorizeRoles("admin"), adminController.getAnalytics);
+router.get("/admin/analytics", authenticate, authorizeRoles("admin"), adminController.getAnalytics);
 router.get("/admin/settings", authenticate, authorizeRoles("admin"), adminController.getSettings);
 router.patch("/admin/settings", authenticate, authorizeRoles("admin"), adminController.updateSettings);
 

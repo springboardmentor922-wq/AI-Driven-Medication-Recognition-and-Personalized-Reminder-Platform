@@ -20,11 +20,17 @@ const PORTAL_ROUTES = [
   "/caregiver-access",
   "/caregiver/dashboard",
   "/caregiver/patients",
+  "/caregiver/alerts",
+  "/caregiver/refills",
+  "/caregiver/reports",
+  "/caregiver/profile",
   "/admin/dashboard",
   "/admin/users",
   "/admin/assignments",
   "/admin/activity",
+  "/admin/analytics",
   "/admin/settings",
+  "/admin/profile",
 ];
 
 export default function AppShell({ children }) {

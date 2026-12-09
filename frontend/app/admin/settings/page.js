@@ -14,6 +14,11 @@ export default function AdminSettingsPage() {
     defaultLowStockDays: 7,
     missedDoseGracePeriodMinutes: 60,
     ocrConfidenceThreshold: 0.75,
+    reminderWindowMinutes: 15,
+    maxSnoozeMinutes: 30,
+    enableBrowserAlerts: true,
+    enableCaregiverMissedAlerts: true,
+    enableRefillAlerts: true,
     maintenanceMode: false,
   });
 
@@ -24,9 +29,14 @@ export default function AdminSettingsPage() {
       setFormData({
         systemName: settings.systemName || "PillSync Digital Health Platform",
         nodalAgency: settings.nodalAgency || "National Digital Health Authority (Govt. of India)",
-        defaultLowStockDays: settings.defaultLowStockDays || 7,
-        missedDoseGracePeriodMinutes: settings.missedDoseGracePeriodMinutes || 60,
+        defaultLowStockDays: settings.defaultLowStockDays || settings.lowStockThresholdDays || 7,
+        missedDoseGracePeriodMinutes: settings.missedDoseGracePeriodMinutes || settings.gracePeriodMinutes || 60,
         ocrConfidenceThreshold: settings.ocrConfidenceThreshold || 0.75,
+        reminderWindowMinutes: settings.reminderWindowMinutes || 15,
+        maxSnoozeMinutes: settings.maxSnoozeMinutes || 30,
+        enableBrowserAlerts: settings.enableBrowserAlerts !== false,
+        enableCaregiverMissedAlerts: settings.enableCaregiverMissedAlerts !== false,
+        enableRefillAlerts: settings.enableRefillAlerts !== false,
         maintenanceMode: !!settings.maintenanceMode,
       });
     }
@@ -131,7 +141,61 @@ export default function AdminSettingsPage() {
             />
           </div>
 
-          <div className="pt-2">
+          <div className="pt-4 border-t border-slate-200 space-y-4">
+            <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+              Notification & Reminder Settings
+            </h4>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <GovInput
+                label="Reminder Lead Window (Minutes)"
+                type="number"
+                min="5"
+                max="60"
+                value={formData.reminderWindowMinutes}
+                onChange={(e) =>
+                  setFormData({ ...formData, reminderWindowMinutes: Number(e.target.value) })
+                }
+                helpText="Advance window before scheduled dose time."
+              />
+              <GovInput
+                label="Maximum Snooze Interval (Minutes)"
+                type="number"
+                min="5"
+                max="120"
+                value={formData.maxSnoozeMinutes}
+                onChange={(e) =>
+                  setFormData({ ...formData, maxSnoozeMinutes: Number(e.target.value) })
+                }
+                helpText="Maximum allowed snooze duration for pending doses."
+              />
+            </div>
+
+            <div className="space-y-2">
+              <GovCheckbox
+                id="notif-browser"
+                label="Enable On-Site & Browser Pop-up Dosage Reminders"
+                checked={formData.enableBrowserAlerts}
+                onChange={(e) => setFormData({ ...formData, enableBrowserAlerts: e.target.checked })}
+              />
+              <GovCheckbox
+                id="notif-caregiver"
+                label="Enable Caregiver Missed-Dose Alerts"
+                checked={formData.enableCaregiverMissedAlerts}
+                onChange={(e) =>
+                  setFormData({ ...formData, enableCaregiverMissedAlerts: e.target.checked })
+                }
+              />
+              <GovCheckbox
+                id="notif-refill"
+                label="Enable Low-Stock Refill Notifications"
+                checked={formData.enableRefillAlerts}
+                onChange={(e) => setFormData({ ...formData, enableRefillAlerts: e.target.checked })}
+              />
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-slate-200">
             <GovCheckbox
               id="maint"
               label="Activate System Maintenance Mode (Freeze Citizen Ingestion)"

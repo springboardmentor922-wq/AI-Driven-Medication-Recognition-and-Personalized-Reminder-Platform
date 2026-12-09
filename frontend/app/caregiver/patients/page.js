@@ -3,6 +3,7 @@ import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useCaregiver } from "@/hooks";
 import api from "@/services/api";
+import { calculateRefillEstimate } from "@/lib";
 import { GovBreadcrumbs, GovNoticeBanner, GovBadge, GovStatCard } from "@/components/common";
 import { User, Pill, Clock, AlertTriangle, CheckCircle, TrendingUp, Shield } from "lucide-react";
 
@@ -10,8 +11,15 @@ function CaregiverPatientsContent() {
   const searchParams = useSearchParams();
   const { patients } = useCaregiver();
   const [selectedPatientId, setSelectedPatientId] = useState("");
+  const [daysWindow, setDaysWindow] = useState(7);
   const [patientMeds, setPatientMeds] = useState([]);
-  const [adherenceData, setAdherenceData] = useState({ percentage: 100, takenCount: 0, missedCount: 0, totalEligible: 0 });
+  const [adherenceData, setAdherenceData] = useState({
+    percentage: 100,
+    takenCount: 0,
+    missedCount: 0,
+    totalEligible: 0,
+    recentLogs: [],
+  });
   const [loadingDetails, setLoadingDetails] = useState(false);
 
   useEffect(() => {
@@ -30,16 +38,17 @@ function CaregiverPatientsContent() {
 
     Promise.all([
       api.caregiver.getPatientMedications(selectedPatientId).catch(() => []),
-      api.caregiver.getPatientAdherence(selectedPatientId, 7).catch(() => ({
+      api.caregiver.getPatientAdherence(selectedPatientId, daysWindow).catch(() => ({
         percentage: 100,
         takenCount: 0,
         missedCount: 0,
         totalEligible: 0,
+        recentLogs: [],
       })),
     ]).then(([meds, adh]) => {
       if (isMounted) {
         setPatientMeds(Array.isArray(meds) ? meds.filter((m) => m.status === "active") : []);
-        setAdherenceData(adh || { percentage: 100, takenCount: 0, missedCount: 0, totalEligible: 0 });
+        setAdherenceData(adh || { percentage: 100, takenCount: 0, missedCount: 0, totalEligible: 0, recentLogs: [] });
         setLoadingDetails(false);
       }
     });
@@ -47,7 +56,7 @@ function CaregiverPatientsContent() {
     return () => {
       isMounted = false;
     };
-  }, [selectedPatientId]);
+  }, [selectedPatientId, daysWindow]);
 
   const currentPatient = patients.find((p) => p.patientId === selectedPatientId) || patients[0];
 
@@ -112,9 +121,31 @@ function CaregiverPatientsContent() {
           </div>
 
           {/* Quick Metrics */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider font-serif">
+              Adherence Report ({daysWindow}-Day Window)
+            </h3>
+            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg p-1 text-xs">
+              {[7, 14, 30].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDaysWindow(d)}
+                  className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
+                    daysWindow === d
+                      ? "bg-[#0b386b] text-white"
+                      : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {d} Days
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <GovStatCard
-              title="7-Day Adherence Rate"
+              title={`${daysWindow}-Day Adherence Rate`}
               value={`${adherenceData.percentage}%`}
               subtitle={`${adherenceData.takenCount} taken / ${adherenceData.totalEligible || adherenceData.takenCount + adherenceData.missedCount} due`}
               icon={TrendingUp}
@@ -214,6 +245,54 @@ function CaregiverPatientsContent() {
                       </tr>
                     );
                   })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Adherence Report Log */}
+          <div className="gov-card border border-slate-300">
+            <div className="gov-card-header flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider font-serif">
+                Adherence Report Log ({(adherenceData.recentLogs || []).length})
+              </h3>
+              <span className="text-xs text-slate-500">Last {daysWindow} Days</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full gov-table text-left text-xs">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Scheduled Time</th>
+                    <th>Medicine</th>
+                    <th>Dosage</th>
+                    <th>Outcome</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(adherenceData.recentLogs || []).length > 0 ? (
+                    adherenceData.recentLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50">
+                        <td className="font-mono text-slate-700">{log.date}</td>
+                        <td className="font-mono font-bold text-slate-900">{log.scheduledTime}</td>
+                        <td className="font-bold text-slate-900">
+                          {log.medicineName} {log.strength && `(${log.strength})`}
+                        </td>
+                        <td className="text-slate-700">
+                          {log.dosagePerIntake} {log.dosageUnit}(s)
+                        </td>
+                        <td>
+                          <GovBadge status={log.status} />
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-500">
+                        No completed or missed dose logs recorded in this {daysWindow}-day window.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

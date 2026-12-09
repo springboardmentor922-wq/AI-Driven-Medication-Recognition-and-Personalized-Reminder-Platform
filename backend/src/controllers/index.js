@@ -308,7 +308,7 @@ const prescriptionController = {
       if (fs.existsSync(bPath)) {
         try {
           fileBuffer = fs.readFileSync(bPath);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
@@ -559,18 +559,40 @@ const refillController = {
 const caregiverController = {
   async getInvitations(req, res) {
     const user = req.user;
+    const userEmail = (user.email || "").toLowerCase();
+    const userIdStr = String(user.id || "");
+    const userObjIdStr = String(user._id || "");
+
     if (isMongoConnected()) {
       const CaregiverAssignment = require("../models/CaregiverAssignment");
       const query =
         user.role === "patient"
-          ? { patientId: user.id }
-          : { caregiverEmail: user.email.toLowerCase() };
-      const assignments = await CaregiverAssignment.find(query);
+          ? {
+            $or: [
+              { patientId: userIdStr },
+              ...(userObjIdStr ? [{ patientId: userObjIdStr }] : []),
+              ...(userEmail ? [{ patientEmail: new RegExp(`^${userEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }] : []),
+            ],
+          }
+          : {
+            $or: [
+              { caregiverId: userIdStr },
+              ...(userObjIdStr ? [{ caregiverId: userObjIdStr }] : []),
+              ...(userEmail ? [{ caregiverEmail: userEmail }] : []),
+            ],
+          };
+      const assignments = await CaregiverAssignment.find(query).sort({ createdAt: -1 });
       return res.json(assignments);
     }
     const db = getLocalDb();
     const assignments = (db.caregiverAssignments || []).filter((a) =>
-      user.role === "patient" ? a.patientId === user.id : a.caregiverEmail === user.email.toLowerCase()
+      user.role === "patient"
+        ? a.patientId === userIdStr ||
+        a.patientId === userObjIdStr ||
+        (userEmail && (a.patientEmail || "").toLowerCase() === userEmail)
+        : a.caregiverId === userIdStr ||
+        a.caregiverId === userObjIdStr ||
+        (userEmail && (a.caregiverEmail || "").toLowerCase() === userEmail)
     );
     return res.json(assignments);
   },
@@ -706,10 +728,41 @@ const caregiverController = {
       const pDoses = doseLogs.filter((d) => d.patientId === assign.patientId);
       const adherence = adherenceService.calculateAdherence(pDoses, 7);
 
-      const lowStockMeds = pMeds.filter((m) => {
-        const est = refillService.calculateRefillEstimate(m, schedules);
-        return est.isLowStock;
-      });
+      const cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - 7);
+      const cutoffStr = cutoffDate.toISOString().split("T")[0];
+
+      const missedDoseAlerts = pDoses
+        .filter((d) => d.status === "missed" && d.date >= cutoffStr)
+        .sort((a, b) => (b.date + b.scheduledTime).localeCompare(a.date + a.scheduledTime))
+        .slice(0, 5)
+        .map((d) => {
+          const med = pMeds.find((m) => m.id === d.medicineId || m._id?.toString() === d.medicineId);
+          return {
+            id: d.id || String(d._id),
+            medicineName: med?.name || "Prescribed Medicine",
+            strength: med?.strength || "",
+            date: d.date,
+            scheduledTime: d.scheduledTime,
+          };
+        });
+
+      const lowStockMedications = pMeds
+        .map((m) => {
+          const est = refillService.calculateRefillEstimate(m, schedules);
+          return {
+            id: m.id || String(m._id),
+            name: m.name,
+            strength: m.strength || "",
+            currentStock: m.currentStock,
+            dosageUnit: m.dosageUnit || "tablet",
+            remainingDays: est.remainingDays,
+            depletionDate: est.depletionDate,
+            isLowStock: est.isLowStock,
+            isCritical: est.isCritical,
+          };
+        })
+        .filter((m) => m.isLowStock);
 
       return {
         patientId: assign.patientId,
@@ -719,7 +772,9 @@ const caregiverController = {
         activeMedicineCount: pMeds.length,
         adherencePercentage: adherence.percentage,
         missedDosesLast7Days: adherence.missedCount,
-        lowStockCount: lowStockMeds.length,
+        lowStockCount: lowStockMedications.length,
+        missedDoseAlerts,
+        lowStockMedications,
         authorizedDate: assign.createdAt,
       };
     });
@@ -780,17 +835,48 @@ const caregiverController = {
     }
 
     let doseLogs = [];
+    let medicines = [];
     if (isMongoConnected()) {
       const DoseLog = require("../models/DoseLog");
-      doseLogs = await DoseLog.find({ patientId });
+      const Medicine = require("../models/Medicine");
+      [doseLogs, medicines] = await Promise.all([
+        DoseLog.find({ patientId }),
+        Medicine.find({ patientId }),
+      ]);
     } else {
       const db = getLocalDb();
       doseLogs = (db.doseLogs || []).filter((d) => d.patientId === patientId);
+      medicines = (db.medicines || []).filter((m) => m.patientId === patientId);
     }
 
     const daysWindow = parseInt(req.query.daysWindow, 10) || 7;
     const adherence = adherenceService.calculateAdherence(doseLogs, daysWindow);
-    return res.json(adherence);
+
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - daysWindow);
+    const cutoffStr = cutoffDate.toISOString().split("T")[0];
+
+    const recentLogs = doseLogs
+      .filter((d) => (d.status === "taken" || d.status === "missed" || d.status === "snoozed") && d.date >= cutoffStr)
+      .sort((a, b) => (b.date + b.scheduledTime).localeCompare(a.date + a.scheduledTime))
+      .slice(0, 25)
+      .map((d) => {
+        const doseObj = d.toObject ? d.toObject() : { ...d };
+        const med = medicines.find((m) => m.id === doseObj.medicineId || m._id?.toString() === doseObj.medicineId);
+        return {
+          id: doseObj.id || String(doseObj._id),
+          date: doseObj.date,
+          scheduledTime: doseObj.scheduledTime,
+          status: doseObj.status,
+          takenAt: doseObj.takenAt,
+          medicineName: med?.name || "Prescribed Medicine",
+          strength: med?.strength || "",
+          dosagePerIntake: med?.dosagePerIntake || 1,
+          dosageUnit: med?.dosageUnit || "tablet",
+        };
+      });
+
+    return res.json({ ...adherence, recentLogs });
   },
 };
 
@@ -923,6 +1009,229 @@ const adminController = {
     }
     const db = getLocalDb();
     return res.json(db.caregiverAssignments || []);
+  },
+
+  async createAssignment(req, res) {
+    const { patientId, caregiverId, status = "active", permissions = "read_only" } = req.body;
+    const validStatuses = ["active", "pending", "revoked"];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ error: "Invalid delegation status. Must be active, pending, or revoked." });
+    }
+
+    const { buildIdQuery } = require("../utils");
+
+    if (isMongoConnected()) {
+      const User = require("../models/User");
+      const CaregiverAssignment = require("../models/CaregiverAssignment");
+      const AuditLog = require("../models/AuditLog");
+
+      const [patient, caregiver] = await Promise.all([
+        User.findOne({ ...buildIdQuery(patientId), role: "patient" }),
+        User.findOne({ ...buildIdQuery(caregiverId), role: "caregiver" }),
+      ]);
+
+      if (!patient) return res.status(404).json({ error: "Selected patient account not found." });
+      if (!caregiver) return res.status(404).json({ error: "Selected caregiver account not found." });
+
+      const pId = patient.id || String(patient._id);
+      const cId = caregiver.id || String(caregiver._id);
+
+      const existing = await CaregiverAssignment.findOne({
+        patientId: pId,
+        $or: [{ caregiverId: cId }, { caregiverEmail: caregiver.email.toLowerCase() }],
+        status: { $in: ["active", "pending"] },
+      });
+
+      if (existing) {
+        return res.status(409).json({
+          error: "An active or pending authorization already exists between this patient and caregiver.",
+        });
+      }
+
+      const created = await CaregiverAssignment.create({
+        id: `cg_assign_${Date.now()}`,
+        patientId: pId,
+        patientName: patient.name,
+        patientEmail: patient.email,
+        caregiverId: cId,
+        caregiverName: caregiver.name,
+        caregiverEmail: caregiver.email.toLowerCase(),
+        status,
+        permissions,
+        revokedAt: status === "revoked" ? new Date() : null,
+      });
+
+      await AuditLog.create({
+        id: `audit_${Date.now()}`,
+        adminId: req.user.id,
+        adminName: req.user.name,
+        action: "CAREGIVER_AUTHORIZATION_CREATED",
+        target: `${created.id} (${patient.name} -> ${caregiver.name})`,
+        details: `Authorized caregiver ${caregiver.email} for patient ${patient.email} with status ${status}.`,
+      });
+
+      return res.status(201).json(created);
+    }
+
+    const db = getLocalDb();
+    const patient = (db.users || []).find(
+      (u) => (u.id === patientId || u._id === patientId) && u.role === "patient"
+    );
+    const caregiver = (db.users || []).find(
+      (u) => (u.id === caregiverId || u._id === caregiverId) && u.role === "caregiver"
+    );
+
+    if (!patient) return res.status(404).json({ error: "Selected patient account not found." });
+    if (!caregiver) return res.status(404).json({ error: "Selected caregiver account not found." });
+
+    const pId = patient.id || patient._id;
+    const cId = caregiver.id || caregiver._id;
+
+    if (!db.caregiverAssignments) db.caregiverAssignments = [];
+    const existing = db.caregiverAssignments.find(
+      (a) =>
+        a.patientId === pId &&
+        (a.caregiverId === cId || a.caregiverEmail?.toLowerCase() === caregiver.email.toLowerCase()) &&
+        ["active", "pending"].includes(a.status)
+    );
+
+    if (existing) {
+      return res.status(409).json({
+        error: "An active or pending authorization already exists between this patient and caregiver.",
+      });
+    }
+
+    const newAssignment = {
+      id: `cg_assign_${Date.now()}`,
+      patientId: pId,
+      patientName: patient.name,
+      patientEmail: patient.email,
+      caregiverId: cId,
+      caregiverName: caregiver.name,
+      caregiverEmail: caregiver.email.toLowerCase(),
+      status,
+      permissions,
+      revokedAt: status === "revoked" ? new Date().toISOString() : null,
+      createdAt: new Date().toISOString(),
+    };
+
+    db.caregiverAssignments.unshift(newAssignment);
+    if (!db.auditLogs) db.auditLogs = [];
+    db.auditLogs.unshift({
+      id: `audit_${Date.now()}`,
+      adminId: req.user.id,
+      adminName: req.user.name,
+      action: "CAREGIVER_AUTHORIZATION_CREATED",
+      target: `${newAssignment.id} (${patient.name} -> ${caregiver.name})`,
+      timestamp: new Date().toISOString(),
+      details: `Authorized caregiver ${caregiver.email} for patient ${patient.email} with status ${status}.`,
+    });
+
+    saveLocalDb(db);
+    return res.status(201).json(newAssignment);
+  },
+
+  async updateAssignment(req, res) {
+    const { id } = req.params;
+    const { patientId, caregiverId, status, permissions } = req.body;
+    const validStatuses = ["active", "pending", "revoked"];
+    if (status !== undefined && !validStatuses.includes(status)) {
+      return res.status(400).json({ error: "Invalid delegation status. Must be active, pending, or revoked." });
+    }
+
+    const { buildIdQuery } = require("../utils");
+
+    if (isMongoConnected()) {
+      const User = require("../models/User");
+      const CaregiverAssignment = require("../models/CaregiverAssignment");
+      const AuditLog = require("../models/AuditLog");
+
+      const assign = await CaregiverAssignment.findOne(buildIdQuery(id));
+      if (!assign) return res.status(404).json({ error: "Authorization record not found." });
+
+      if (patientId && patientId !== assign.patientId) {
+        const patient = await User.findOne({ ...buildIdQuery(patientId), role: "patient" });
+        if (!patient) return res.status(404).json({ error: "Selected patient account not found." });
+        assign.patientId = patient.id || String(patient._id);
+        assign.patientName = patient.name;
+        assign.patientEmail = patient.email;
+      }
+
+      if (caregiverId && caregiverId !== assign.caregiverId) {
+        const caregiver = await User.findOne({ ...buildIdQuery(caregiverId), role: "caregiver" });
+        if (!caregiver) return res.status(404).json({ error: "Selected caregiver account not found." });
+        assign.caregiverId = caregiver.id || String(caregiver._id);
+        assign.caregiverName = caregiver.name;
+        assign.caregiverEmail = caregiver.email.toLowerCase();
+      }
+
+      if (status !== undefined) {
+        assign.status = status;
+        assign.revokedAt = status === "revoked" ? new Date() : null;
+      }
+      if (permissions !== undefined) {
+        assign.permissions = permissions;
+      }
+
+      await assign.save();
+
+      await AuditLog.create({
+        id: `audit_${Date.now()}`,
+        adminId: req.user.id,
+        adminName: req.user.name,
+        action: "CAREGIVER_AUTHORIZATION_UPDATED",
+        target: `${assign.id} (${assign.patientName} -> ${assign.caregiverName})`,
+        details: `Updated caregiver authorization: status=${assign.status}, permissions=${assign.permissions}.`,
+      });
+
+      return res.json(assign);
+    }
+
+    const db = getLocalDb();
+    const assign = (db.caregiverAssignments || []).find((a) => a.id === id || a._id === id);
+    if (!assign) return res.status(404).json({ error: "Authorization record not found." });
+
+    if (patientId && patientId !== assign.patientId) {
+      const patient = (db.users || []).find(
+        (u) => (u.id === patientId || u._id === patientId) && u.role === "patient"
+      );
+      if (!patient) return res.status(404).json({ error: "Selected patient account not found." });
+      assign.patientId = patient.id || patient._id;
+      assign.patientName = patient.name;
+      assign.patientEmail = patient.email;
+    }
+
+    if (caregiverId && caregiverId !== assign.caregiverId) {
+      const caregiver = (db.users || []).find(
+        (u) => (u.id === caregiverId || u._id === caregiverId) && u.role === "caregiver"
+      );
+      if (!caregiver) return res.status(404).json({ error: "Selected caregiver account not found." });
+      assign.caregiverId = caregiver.id || caregiver._id;
+      assign.caregiverName = caregiver.name;
+      assign.caregiverEmail = caregiver.email.toLowerCase();
+    }
+
+    if (status !== undefined) {
+      assign.status = status;
+      assign.revokedAt = status === "revoked" ? new Date().toISOString() : null;
+    }
+    if (permissions !== undefined) {
+      assign.permissions = permissions;
+    }
+
+    if (!db.auditLogs) db.auditLogs = [];
+    db.auditLogs.unshift({
+      id: `audit_${Date.now()}`,
+      adminId: req.user.id,
+      adminName: req.user.name,
+      action: "CAREGIVER_AUTHORIZATION_UPDATED",
+      target: `${assign.id} (${assign.patientName} -> ${assign.caregiverName})`,
+      timestamp: new Date().toISOString(),
+      details: `Updated caregiver authorization: status=${assign.status}, permissions=${assign.permissions}.`,
+    });
+
+    saveLocalDb(db);
+    return res.json(assign);
   },
 
   async getActivity(req, res) {

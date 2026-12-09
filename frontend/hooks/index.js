@@ -339,12 +339,20 @@ export function useCaregiver() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [invs, pats] = await Promise.all([
+      const [invsRes, patsRes] = await Promise.allSettled([
         api.caregiver.getInvitations(),
         api.caregiver.getPatients(),
       ]);
-      setAssignments(Array.isArray(invs) ? invs : []);
-      setPatients(Array.isArray(pats) ? pats : []);
+      setAssignments(
+        invsRes.status === "fulfilled" && Array.isArray(invsRes.value)
+          ? invsRes.value
+          : []
+      );
+      setPatients(
+        patsRes.status === "fulfilled" && Array.isArray(patsRes.value)
+          ? patsRes.value
+          : []
+      );
     } catch (err) {
       console.error("[Caregiver] Fetch error:", err.message);
       setAssignments([]);
@@ -364,6 +372,12 @@ export function useCaregiver() {
     return res;
   };
 
+  const acceptInvitation = async (id) => {
+    const res = await api.caregiver.accept(id);
+    await fetchData();
+    return res;
+  };
+
   const revokeAccess = async (id) => {
     const res = await api.caregiver.revoke(id);
     await fetchData();
@@ -376,6 +390,7 @@ export function useCaregiver() {
     loading,
     refresh: fetchData,
     inviteCaregiver,
+    acceptInvitation,
     revokeAccess,
   };
 }
@@ -385,22 +400,25 @@ export function useAdmin() {
   const [users, setUsers] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [activity, setActivity] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const fetchAdminData = useCallback(async () => {
     try {
-      const [ov, us, as, ac, st] = await Promise.all([
+      const [ov, us, as, ac, an, st] = await Promise.all([
         api.admin.getOverview(),
         api.admin.getUsers(),
         api.admin.getAssignments(),
         api.admin.getActivity(),
+        api.admin.getAnalytics().catch(() => null),
         api.admin.getSettings(),
       ]);
       setOverview(ov);
       setUsers(Array.isArray(us) ? us : []);
       setAssignments(Array.isArray(as) ? as : []);
       setActivity(Array.isArray(ac) ? ac : []);
+      setAnalytics(an);
       setSettings(st);
     } catch (err) {
       console.error("[Admin] Fetch error:", err.message);
@@ -424,15 +442,30 @@ export function useAdmin() {
     await fetchAdminData();
   };
 
+  const createAssignment = async (assignmentData) => {
+    const res = await api.admin.createAssignment(assignmentData);
+    await fetchAdminData();
+    return res;
+  };
+
+  const updateAssignment = async (id, updateData) => {
+    const res = await api.admin.updateAssignment(id, updateData);
+    await fetchAdminData();
+    return res;
+  };
+
   return {
     overview,
     users,
     assignments,
     activity,
+    analytics,
     settings,
     loading,
     refresh: fetchAdminData,
     toggleUserStatus,
     updatePlatformSettings,
+    createAssignment,
+    updateAssignment,
   };
 }
