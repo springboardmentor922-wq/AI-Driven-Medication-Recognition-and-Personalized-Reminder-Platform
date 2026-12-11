@@ -13,6 +13,14 @@ from sqlalchemy.orm import relationship
 from database import Base
 
 
+class Role(Base):
+    __tablename__ = "roles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(32), unique=True, nullable=False)  # patient | caregiver | admin
+    description = Column(String(200), nullable=True)
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -36,11 +44,31 @@ class User(Base):
         foreign_keys="PatientProfile.caregiver_id",
         back_populates="caregiver",
     )
+    caregiver_profile = relationship(
+        "CaregiverProfile",
+        back_populates="user",
+        uselist=False,
+    )
     notification_setting = relationship(
         "NotificationSetting",
         back_populates="user",
         uselist=False,
     )
+
+
+class CaregiverProfile(Base):
+    __tablename__ = "caregiver_profiles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), unique=True, nullable=False)
+    full_name = Column(String(120), nullable=False)
+    email = Column(String(180), nullable=False)
+    phone = Column(String(40), nullable=True)
+    specialization = Column(String(120), nullable=True, default="Medication Care")
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User", back_populates="caregiver_profile")
 
 
 class PatientProfile(Base):
@@ -51,6 +79,9 @@ class PatientProfile(Base):
     caregiver_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     full_name = Column(String(120), nullable=False)
     age = Column(Integer, nullable=True)
+    date_of_birth = Column(String(24), nullable=True)
+    phone = Column(String(40), nullable=True)
+    email = Column(String(180), nullable=True)
     relationship_label = Column(String(64), nullable=False, default="Self")
     primary_condition = Column(String(120), nullable=False, default="General Wellness")
     emergency_contact = Column(String(160), nullable=True)
@@ -59,9 +90,22 @@ class PatientProfile(Base):
 
     user = relationship("User", foreign_keys=[user_id], back_populates="patient_profiles")
     caregiver = relationship("User", foreign_keys=[caregiver_id], back_populates="assigned_patients")
+    health_conditions = relationship("HealthCondition", back_populates="patient", cascade="all, delete-orphan")
     medications = relationship("Medication", back_populates="patient", cascade="all, delete-orphan")
     dose_logs = relationship("DoseLog", back_populates="patient", cascade="all, delete-orphan")
     notifications = relationship("NotificationLog", back_populates="patient", cascade="all, delete-orphan")
+
+
+class HealthCondition(Base):
+    __tablename__ = "health_conditions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    patient_id = Column(Integer, ForeignKey("patient_profiles.id"), nullable=False, index=True)
+    condition_name = Column(String(140), nullable=False)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    patient = relationship("PatientProfile", back_populates="health_conditions")
 
 
 class Medication(Base):
@@ -70,8 +114,9 @@ class Medication(Base):
     id = Column(Integer, primary_key=True, index=True)
     patient_id = Column(Integer, ForeignKey("patient_profiles.id"), nullable=False, index=True)
     name = Column(String(140), nullable=False)
+    medicine_type = Column(String(40), nullable=False, default="Tablet")
     dosage = Column(String(64), nullable=False)
-    condition_category = Column(String(64), nullable=False, default="Vitamins")
+    condition_category = Column(String(64), nullable=False, default="General Wellness")
     initial_quantity = Column(Float, nullable=False, default=30.0)
     remaining_stock = Column(Float, nullable=False, default=30.0)
     unit = Column(String(32), nullable=False, default="tablets")
@@ -81,6 +126,9 @@ class Medication(Base):
     morning_time = Column(String(10), nullable=False, default="08:00")
     afternoon_time = Column(String(10), nullable=False, default="13:30")
     night_time = Column(String(10), nullable=False, default="21:00")
+    start_date = Column(String(24), nullable=True)
+    end_date = Column(String(24), nullable=True)
+    repeat_days = Column(String(64), nullable=False, default="Daily")
     instructions = Column(String(255), nullable=True)
     prescription_expiry = Column(String(32), nullable=True)
     lead_time_days = Column(Integer, nullable=False, default=5)

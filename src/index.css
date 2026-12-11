@@ -26,3 +26,42 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+.ps-card {
+  border-radius: 1rem;
+  border: 1px solid rgb(226 232 240);
+  background-color: #ffffff;
+}
+
+.dark .ps-card {
+  border-color: rgb(30 41 59);
+  background-color: rgb(15 23 42);
+}
+
+.ps-input {
+  width: 100%;
+  border-radius: 0.625rem;
+  border: 1px solid rgb(203 213 225);
+  background-color: #ffffff;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  color: rgb(15 23 42);
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ps-input:focus {
+  border-color: rgb(15 118 110);
+  box-shadow: 0 0 0 3px rgb(15 118 110 / 0.12);
+}
+
+.dark .ps-input {
+  border-color: rgb(51 65 85);
+  background-color: rgb(30 41 59);
+  color: rgb(241 245 249);
+}
+
+.dark .ps-input:focus {
+  border-color: rgb(45 212 191);
+  box-shadow: 0 0 0 3px rgb(45 212 191 / 0.14);
+}

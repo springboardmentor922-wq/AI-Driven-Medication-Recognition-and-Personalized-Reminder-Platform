@@ -1,7 +1,8 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 # Ensure backend directory is on sys.path; only load Linux x86_64 .pydeps on Linux Python 3.10 outside a venv
@@ -16,16 +17,19 @@ if (
     sys.path.insert(0, str(_PYDEPS_DIR))
 sys.path.insert(0, str(_BACKEND_DIR))
 
-from flask import Flask, jsonify, request
-from sqlalchemy import func
+from flask import Flask, jsonify, redirect, request
+from sqlalchemy import func, inspect, text
 from auth import create_access_token, hash_password, require_auth, verify_password
 from database import Base, SessionLocal, engine, get_db_info
 from models import (
+    CaregiverProfile,
     DoseLog,
+    HealthCondition,
     Medication,
     NotificationLog,
     NotificationSetting,
     PatientProfile,
+    Role,
     User,
 )
 from ocr_service import parse_prescription_text, run_tesseract_on_base64
@@ -34,9 +38,48 @@ from seed import seed_database
 
 app = Flask(__name__)
 
+
+def _ensure_schema_extensions():
+    """Safely add Milestone 1 & 2 columns to pre-existing MySQL/SQLite databases."""
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    alterations = []
+    if "patient_profiles" in existing_tables:
+        cols = {c["name"] for c in inspector.get_columns("patient_profiles")}
+        if "date_of_birth" not in cols:
+            alterations.append("ALTER TABLE patient_profiles ADD COLUMN date_of_birth VARCHAR(24) NULL")
+        if "phone" not in cols:
+            alterations.append("ALTER TABLE patient_profiles ADD COLUMN phone VARCHAR(40) NULL")
+        if "email" not in cols:
+            alterations.append("ALTER TABLE patient_profiles ADD COLUMN email VARCHAR(180) NULL")
+    if "medications" in existing_tables:
+        cols = {c["name"] for c in inspector.get_columns("medications")}
+        if "medicine_type" not in cols:
+            alterations.append("ALTER TABLE medications ADD COLUMN medicine_type VARCHAR(40) NOT NULL DEFAULT 'Tablet'")
+        if "start_date" not in cols:
+            alterations.append("ALTER TABLE medications ADD COLUMN start_date VARCHAR(24) NULL")
+        if "end_date" not in cols:
+            alterations.append("ALTER TABLE medications ADD COLUMN end_date VARCHAR(24) NULL")
+        if "repeat_days" not in cols:
+            alterations.append("ALTER TABLE medications ADD COLUMN repeat_days VARCHAR(64) NOT NULL DEFAULT 'Daily'")
+    if alterations:
+        with engine.begin() as conn:
+            for stmt in alterations:
+                conn.execute(text(stmt))
+
+
 # Initialize database tables & seed starter 1-each accounts if empty
 Base.metadata.create_all(bind=engine)
+_ensure_schema_extensions()
 with SessionLocal() as _db:
+    for role_name, role_desc in (
+        ("patient", "Patient managing personal medicines, schedules, and reminders"),
+        ("caregiver", "Caregiver or clinician monitoring assigned patients and alert settings"),
+        ("admin", "Platform administrator managing user accounts and caregiver assignments"),
+    ):
+        if not _db.query(Role).filter(Role.name == role_name).first():
+            _db.add(Role(name=role_name, description=role_desc))
+    _db.commit()
     seed_database(_db)
 
 
@@ -74,6 +117,9 @@ def _serialize_patient(p: PatientProfile):
         "caregiver_name": p.caregiver.name if p.caregiver else None,
         "full_name": p.full_name,
         "age": p.age,
+        "date_of_birth": getattr(p, "date_of_birth", None),
+        "phone": getattr(p, "phone", None),
+        "email": getattr(p, "email", None),
         "relationship_label": p.relationship_label,
         "primary_condition": p.primary_condition,
         "emergency_contact": p.emergency_contact,
@@ -87,6 +133,7 @@ def _serialize_medication(med: Medication, dose_logs=None, threshold_days=5):
         "id": med.id,
         "patient_id": med.patient_id,
         "name": med.name,
+        "medicine_type": getattr(med, "medicine_type", "Tablet") or "Tablet",
         "dosage": med.dosage,
         "condition_category": med.condition_category,
         "initial_quantity": med.initial_quantity,
@@ -98,6 +145,9 @@ def _serialize_medication(med: Medication, dose_logs=None, threshold_days=5):
         "morning_time": med.morning_time,
         "afternoon_time": med.afternoon_time,
         "night_time": med.night_time,
+        "start_date": getattr(med, "start_date", None),
+        "end_date": getattr(med, "end_date", None),
+        "repeat_days": getattr(med, "repeat_days", "Daily") or "Daily",
         "instructions": med.instructions,
         "prescription_expiry": med.prescription_expiry,
         "lead_time_days": med.lead_time_days,
@@ -116,41 +166,58 @@ def _accessible_patient_ids(db, user: User):
     return [p.id for p in rows]
 
 
+_TODAY_DOSES_LOCK = threading.Lock()
+
+
 def _ensure_today_doses(db, patient_ids):
     if not patient_ids:
         return
     today_str = date.today().isoformat()
-    meds = (
-        db.query(Medication)
-        .filter(Medication.patient_id.in_(patient_ids), Medication.is_active == True)
-        .all()
-    )
-    existing = (
-        db.query(DoseLog)
-        .filter(DoseLog.patient_id.in_(patient_ids), DoseLog.scheduled_date == today_str)
-        .all()
-    )
-    existing_keys = {(d.medication_id, d.slot) for d in existing}
-    created = False
-    for med in meds:
-        slots = [s.strip() for s in (med.schedule_slots or "morning").split(",") if s.strip()]
-        for slot in slots:
-            if (med.id, slot) not in existing_keys:
-                sched_time = getattr(med, f"{slot}_time", "08:00")
-                db.add(
-                    DoseLog(
-                        medication_id=med.id,
-                        patient_id=med.patient_id,
-                        scheduled_date=today_str,
-                        slot=slot,
-                        scheduled_time=sched_time,
-                        status="pending",
-                        quantity_taken=0.0,
+    with _TODAY_DOSES_LOCK:
+        db.expire_all()
+        meds = (
+            db.query(Medication)
+            .filter(Medication.patient_id.in_(patient_ids), Medication.is_active == True)
+            .all()
+        )
+        existing = (
+            db.query(DoseLog)
+            .filter(DoseLog.patient_id.in_(patient_ids), DoseLog.scheduled_date == today_str)
+            .all()
+        )
+        existing_keys = {(d.medication_id, d.slot) for d in existing}
+        created = False
+        for med in meds:
+            slots = [s.strip() for s in (med.schedule_slots or "morning").split(",") if s.strip()]
+            for slot in slots:
+                if (med.id, slot) not in existing_keys:
+                    existing_keys.add((med.id, slot))
+                    sched_time = getattr(med, f"{slot}_time", "08:00")
+                    db.add(
+                        DoseLog(
+                            medication_id=med.id,
+                            patient_id=med.patient_id,
+                            scheduled_date=today_str,
+                            slot=slot,
+                            scheduled_time=sched_time,
+                            status="pending",
+                            quantity_taken=0.0,
+                        )
                     )
-                )
-                created = True
-    if created:
-        db.commit()
+                    created = True
+        if created:
+            db.commit()
+
+
+@app.get("/")
+def root_redirect():
+    frontend_port = os.environ.get("PORT", "3000")
+    return redirect(f"http://localhost:{frontend_port}", code=302)
+
+
+@app.get("/favicon.ico")
+def favicon_empty():
+    return ("", 204)
 
 
 @app.get("/api/health")
@@ -268,6 +335,96 @@ def get_me():
         db.close()
 
 
+@app.get("/api/profile")
+@require_auth()
+def get_profile():
+    user = request.current_user
+    db = SessionLocal()
+    try:
+        if user.role == "caregiver":
+            cg = db.query(CaregiverProfile).filter(CaregiverProfile.user_id == user.id).first()
+            assigned = db.query(PatientProfile).filter(PatientProfile.caregiver_id == user.id).all()
+            return jsonify(
+                {
+                    "user": _serialize_user(user),
+                    "caregiver_profile": {
+                        "full_name": cg.full_name if cg else user.name,
+                        "email": cg.email if cg else user.email,
+                        "phone": cg.phone if cg else (user.phone or ""),
+                        "specialization": cg.specialization if cg else "Medication Care",
+                        "notes": cg.notes if cg else "",
+                    },
+                    "assigned_patients": [_serialize_patient(p) for p in assigned],
+                }
+            )
+        patient = db.query(PatientProfile).filter(PatientProfile.user_id == user.id).first()
+        return jsonify(
+            {
+                "user": _serialize_user(user),
+                "patient_profile": _serialize_patient(patient) if patient else None,
+            }
+        )
+    finally:
+        db.close()
+
+
+@app.put("/api/profile")
+@require_auth()
+def update_profile():
+    user = request.current_user
+    data = request.get_json(silent=True) or {}
+    db = SessionLocal()
+    try:
+        db_user = db.query(User).filter(User.id == user.id).first()
+        if not db_user:
+            return jsonify({"error": "User not found"}), 404
+        if data.get("name"):
+            db_user.name = str(data["name"]).strip()
+        if "phone" in data:
+            db_user.phone = (str(data["phone"]).strip() if data["phone"] is not None else None)
+
+        if db_user.role == "caregiver":
+            cg = db.query(CaregiverProfile).filter(CaregiverProfile.user_id == db_user.id).first()
+            if not cg:
+                cg = CaregiverProfile(
+                    user_id=db_user.id,
+                    full_name=db_user.name,
+                    email=db_user.email,
+                )
+                db.add(cg)
+            cg.full_name = str(data.get("full_name") or db_user.name).strip()
+            db_user.name = cg.full_name
+            if "phone" in data:
+                cg.phone = db_user.phone
+            if "specialization" in data:
+                cg.specialization = str(data.get("specialization") or "").strip()
+            if "notes" in data:
+                cg.notes = str(data.get("notes") or "").strip()
+        elif db_user.role == "patient":
+            patient = db.query(PatientProfile).filter(PatientProfile.user_id == db_user.id).first()
+            if patient:
+                if data.get("full_name") or data.get("name"):
+                    patient.full_name = str(data.get("full_name") or data.get("name")).strip()
+                    db_user.name = patient.full_name
+                if "age" in data and data["age"] not in (None, ""):
+                    patient.age = int(data["age"])
+                if "date_of_birth" in data:
+                    patient.date_of_birth = data["date_of_birth"] or None
+                if "phone" in data:
+                    patient.phone = db_user.phone
+                if "primary_condition" in data and data["primary_condition"]:
+                    patient.primary_condition = str(data["primary_condition"]).strip()
+                if "emergency_contact" in data:
+                    patient.emergency_contact = data["emergency_contact"]
+                if "notes" in data:
+                    patient.notes = data["notes"]
+        db.commit()
+        db.refresh(db_user)
+        return jsonify({"updated": True, "user": _serialize_user(db_user)})
+    finally:
+        db.close()
+
+
 @app.get("/api/patients")
 @require_auth()
 def list_patients():
@@ -304,6 +461,9 @@ def create_patient():
             caregiver_id=caregiver_id,
             full_name=full_name,
             age=int(data["age"]) if data.get("age") else None,
+            date_of_birth=data.get("date_of_birth"),
+            phone=data.get("phone"),
+            email=data.get("email"),
             relationship_label=data.get("relationship_label") or ("Assigned Patient" if user.role == "caregiver" else "Family Member"),
             primary_condition=data.get("primary_condition") or "Chronic Care",
             emergency_contact=data.get("emergency_contact"),
@@ -323,6 +483,8 @@ def list_medications():
     user = request.current_user
     patient_id = request.args.get("patient_id", type=int)
     condition = request.args.get("condition")
+    status_filter = (request.args.get("status") or "all").strip().lower()
+    search_q = (request.args.get("q") or "").strip().lower()
 
     db = SessionLocal()
     try:
@@ -331,10 +493,16 @@ def list_medications():
             return jsonify({"medications": []})
 
         target_ids = [patient_id] if (patient_id and patient_id in allowed_ids) else allowed_ids
-        query = db.query(Medication).filter(Medication.patient_id.in_(target_ids), Medication.is_active == True)
+        query = db.query(Medication).filter(Medication.patient_id.in_(target_ids))
+        if status_filter == "active":
+            query = query.filter(Medication.is_active == True)
+        elif status_filter == "discontinued":
+            query = query.filter(Medication.is_active == False)
         if condition and condition != "All":
             query = query.filter(Medication.condition_category == condition)
         meds = query.order_by(Medication.created_at.desc()).all()
+        if search_q:
+            meds = [m for m in meds if search_q in (m.name or "").lower() or search_q in (m.condition_category or "").lower()]
 
         med_ids = [m.id for m in meds]
         logs = db.query(DoseLog).filter(DoseLog.medication_id.in_(med_ids)).all() if med_ids else []
@@ -386,8 +554,9 @@ def create_medication():
         med = Medication(
             patient_id=patient_id,
             name=name,
+            medicine_type=data.get("medicine_type") or "Tablet",
             dosage=dosage,
-            condition_category=data.get("condition_category") or "Vitamins",
+            condition_category=data.get("condition_category") or "General Wellness",
             initial_quantity=initial_qty,
             remaining_stock=remaining_qty,
             unit=data.get("unit") or "tablets",
@@ -397,27 +566,32 @@ def create_medication():
             morning_time=data.get("morning_time") or "08:00",
             afternoon_time=data.get("afternoon_time") or "13:30",
             night_time=data.get("night_time") or "21:00",
+            start_date=data.get("start_date") or date.today().isoformat(),
+            end_date=data.get("end_date") or None,
+            repeat_days=data.get("repeat_days") or "Daily",
             instructions=data.get("instructions") or "Take as prescribed.",
             prescription_expiry=data.get("prescription_expiry") or "2027-12-31",
             lead_time_days=int(data.get("lead_time_days") or 5),
             ocr_source_text=data.get("ocr_source_text"),
+            is_active=bool(data.get("is_active", True)),
         )
         db.add(med)
         db.flush()
 
-        today_str = date.today().isoformat()
-        for slot in slots:
-            db.add(
-                DoseLog(
-                    medication_id=med.id,
-                    patient_id=patient_id,
-                    scheduled_date=today_str,
-                    slot=slot,
-                    scheduled_time=getattr(med, f"{slot}_time", "08:00"),
-                    status="pending",
-                    quantity_taken=0.0,
+        if med.is_active:
+            today_str = date.today().isoformat()
+            for slot in slots:
+                db.add(
+                    DoseLog(
+                        medication_id=med.id,
+                        patient_id=patient_id,
+                        scheduled_date=today_str,
+                        slot=slot,
+                        scheduled_time=getattr(med, f"{slot}_time", "08:00"),
+                        status="pending",
+                        quantity_taken=0.0,
+                    )
                 )
-            )
         db.commit()
         db.refresh(med)
         return jsonify({"medication": _serialize_medication(med)}), 201
@@ -438,14 +612,19 @@ def update_medication(med_id):
             return jsonify({"error": "Medication not found"}), 404
 
         for field in [
-            "name", "dosage", "condition_category", "unit", "instructions",
+            "name", "medicine_type", "dosage", "condition_category", "unit", "instructions",
             "prescription_expiry", "morning_time", "afternoon_time", "night_time",
+            "start_date", "end_date", "repeat_days",
         ]:
-            if field in data and data[field] is not None:
+            if field in data:
                 setattr(med, field, data[field])
 
+        if "is_active" in data and data["is_active"] is not None:
+            med.is_active = bool(data["is_active"])
         if "remaining_stock" in data and data["remaining_stock"] is not None:
             med.remaining_stock = max(0.0, float(data["remaining_stock"]))
+        if "initial_quantity" in data and data["initial_quantity"] is not None:
+            med.initial_quantity = max(1.0, float(data["initial_quantity"]))
         if "qty_per_dose" in data and data["qty_per_dose"] is not None:
             med.qty_per_dose = max(0.25, float(data["qty_per_dose"]))
         if "frequency_per_day" in data and data["frequency_per_day"] is not None:
@@ -541,7 +720,12 @@ def get_today_doses():
         all_logs = db.query(DoseLog).filter(DoseLog.patient_id.in_(target_ids)).all()
 
         result = []
+        seen_slots = set()
         for log in logs:
+            key = (log.medication_id, log.slot)
+            if key in seen_slots:
+                continue
+            seen_slots.add(key)
             med = meds_map.get(log.medication_id)
             if not med or not med.is_active:
                 continue
@@ -552,6 +736,7 @@ def get_today_doses():
                     "medication_id": med.id,
                     "patient_id": log.patient_id,
                     "medication_name": med.name,
+                    "medicine_type": getattr(med, "medicine_type", "Tablet") or "Tablet",
                     "dosage": med.dosage,
                     "condition_category": med.condition_category,
                     "unit": med.unit,
@@ -568,6 +753,148 @@ def get_today_doses():
                 }
             )
         return jsonify({"date": today_str, "doses": result})
+    finally:
+        db.close()
+
+
+@app.get("/api/doses/history")
+@require_auth()
+def get_dose_history():
+    user = request.current_user
+    patient_id = request.args.get("patient_id", type=int)
+    period = (request.args.get("period") or "weekly").strip().lower()
+    date_filter = (request.args.get("date") or "").strip()
+    status_filter = (request.args.get("status") or "all").strip().lower()
+
+    db = SessionLocal()
+    try:
+        allowed_ids = _accessible_patient_ids(db, user)
+        if not allowed_ids:
+            return jsonify({"history": [], "summary": {"taken": 0, "missed": 0, "snoozed": 0, "pending": 0}})
+        target_ids = [patient_id] if (patient_id and patient_id in allowed_ids) else [allowed_ids[0]]
+
+        query = db.query(DoseLog).filter(DoseLog.patient_id.in_(target_ids))
+        today = date.today()
+        if date_filter:
+            query = query.filter(DoseLog.scheduled_date == date_filter)
+        elif period == "daily":
+            query = query.filter(DoseLog.scheduled_date == today.isoformat())
+        elif period == "weekly":
+            query = query.filter(DoseLog.scheduled_date >= (today - timedelta(days=6)).isoformat())
+        elif period == "monthly":
+            query = query.filter(DoseLog.scheduled_date >= (today - timedelta(days=29)).isoformat())
+
+        if status_filter in ("taken", "missed", "snoozed", "pending"):
+            query = query.filter(DoseLog.status == status_filter)
+
+        logs = query.order_by(DoseLog.scheduled_date.desc(), DoseLog.scheduled_time.asc()).limit(250).all()
+        meds_map = {
+            m.id: m
+            for m in db.query(Medication).filter(Medication.patient_id.in_(target_ids)).all()
+        }
+
+        history = []
+        summary = {"taken": 0, "missed": 0, "snoozed": 0, "pending": 0}
+        for log in logs:
+            med = meds_map.get(log.medication_id)
+            if not med:
+                continue
+            if log.status in summary:
+                summary[log.status] += 1
+            history.append(
+                {
+                    "id": log.id,
+                    "medication_id": med.id,
+                    "patient_id": log.patient_id,
+                    "medication_name": med.name,
+                    "medicine_type": getattr(med, "medicine_type", "Tablet") or "Tablet",
+                    "dosage": med.dosage,
+                    "condition_category": med.condition_category,
+                    "scheduled_date": log.scheduled_date,
+                    "slot": log.slot,
+                    "scheduled_time": log.scheduled_time,
+                    "status": log.status,
+                    "action_at": log.action_at.isoformat() if log.action_at else None,
+                    "quantity_taken": log.quantity_taken,
+                }
+            )
+        return jsonify({"history": history, "summary": summary})
+    finally:
+        db.close()
+
+
+@app.post("/api/reminders/check-due")
+@require_auth()
+def check_due_reminders():
+    user = request.current_user
+    data = request.get_json(silent=True) or {}
+    patient_id = data.get("patient_id")
+    now_hhmm = datetime.now().strftime("%H:%M")
+    today_str = date.today().isoformat()
+
+    db = SessionLocal()
+    try:
+        allowed_ids = _accessible_patient_ids(db, user)
+        if not allowed_ids:
+            return jsonify({"due_reminders": [], "generated": 0})
+        target_ids = [int(patient_id)] if (patient_id and int(patient_id) in allowed_ids) else allowed_ids
+        _ensure_today_doses(db, target_ids)
+
+        logs = (
+            db.query(DoseLog)
+            .filter(
+                DoseLog.patient_id.in_(target_ids),
+                DoseLog.scheduled_date == today_str,
+                DoseLog.status.in_(["pending", "snoozed"]),
+            )
+            .all()
+        )
+        meds_map = {m.id: m for m in db.query(Medication).filter(Medication.patient_id.in_(target_ids)).all()}
+        existing_notifs = (
+            db.query(NotificationLog)
+            .filter(NotificationLog.patient_id.in_(target_ids), NotificationLog.alert_type == "reminder")
+            .all()
+        )
+        existing_titles = {(n.patient_id, n.medication_id, n.title) for n in existing_notifs}
+
+        due_list = []
+        generated = 0
+        for log in logs:
+            med = meds_map.get(log.medication_id)
+            if not med or not med.is_active:
+                continue
+            if (log.scheduled_time or "08:00") <= now_hhmm:
+                title = f"Dose Due ({today_str} {log.scheduled_time}): {med.name}"
+                due_list.append(
+                    {
+                        "dose_id": log.id,
+                        "patient_id": log.patient_id,
+                        "medication_id": med.id,
+                        "medication_name": med.name,
+                        "dosage": med.dosage,
+                        "scheduled_time": log.scheduled_time,
+                        "slot": log.slot,
+                        "status": log.status,
+                    }
+                )
+                if (log.patient_id, med.id, title) not in existing_titles:
+                    existing_titles.add((log.patient_id, med.id, title))
+                    db.add(
+                        NotificationLog(
+                            patient_id=log.patient_id,
+                            recipient_user_id=user.id,
+                            medication_id=med.id,
+                            alert_type="reminder",
+                            channel="push",
+                            title=title,
+                            message=f"Time to take {med.name} {med.dosage} ({log.slot} schedule at {log.scheduled_time}).",
+                            is_read=False,
+                        )
+                    )
+                    generated += 1
+        if generated > 0:
+            db.commit()
+        return jsonify({"due_reminders": due_list, "generated": generated, "checked_at": now_hhmm})
     finally:
         db.close()
 
@@ -591,7 +918,7 @@ def act_on_dose(dose_id):
         med = db.query(Medication).filter(Medication.id == log.medication_id).first()
         prev_status = log.status
         log.status = action
-        log.action_at = datetime.utcnow() if action != "pending" else None
+        log.action_at = datetime.now(timezone.utc).replace(tzinfo=None) if action != "pending" else None
 
         if med:
             # Adjust stock accurately when transitioning into or out of 'taken'
@@ -847,7 +1174,7 @@ def list_notifications():
 
 
 @app.post("/api/notifications/ping")
-@require_auth()
+@require_auth(roles=["caregiver", "admin"])
 def send_reminder_ping():
     user = request.current_user
     data = request.get_json(silent=True) or {}
@@ -901,7 +1228,7 @@ def mark_notification_read(notif_id):
 
 
 @app.put("/api/settings/notifications")
-@require_auth()
+@require_auth(roles=["caregiver", "admin"])
 def update_notification_settings():
     user = request.current_user
     data = request.get_json(silent=True) or {}
@@ -925,6 +1252,192 @@ def update_notification_settings():
 
         db.commit()
         return jsonify({"updated": True})
+    finally:
+        db.close()
+
+
+@app.get("/api/caregiver/overview")
+@require_auth(roles=["caregiver", "admin"])
+def caregiver_overview():
+    user = request.current_user
+    db = SessionLocal()
+    try:
+        allowed_ids = _accessible_patient_ids(db, user)
+        if not allowed_ids:
+            return jsonify(
+                {
+                    "summary": {
+                        "assigned_patients": 0,
+                        "doses_taken_today": 0,
+                        "doses_missed_today": 0,
+                        "doses_pending_today": 0,
+                        "total_doses_today": 0,
+                        "refill_alerts": 0,
+                        "adherence_rate": 0.0,
+                        "taken_14d": 0,
+                        "missed_14d": 0,
+                        "total_14d": 0,
+                    },
+                    "patients": [],
+                    "today_schedule": [],
+                    "alerts": [],
+                }
+            )
+
+        _ensure_today_doses(db, allowed_ids)
+        today_str = date.today().isoformat()
+        cutoff_str = (date.today() - timedelta(days=13)).isoformat()
+
+        patients = (
+            db.query(PatientProfile)
+            .filter(PatientProfile.id.in_(allowed_ids))
+            .order_by(PatientProfile.id.asc())
+            .all()
+        )
+        meds = (
+            db.query(Medication)
+            .filter(Medication.patient_id.in_(allowed_ids), Medication.is_active == True)
+            .all()
+        )
+        all_logs = (
+            db.query(DoseLog)
+            .filter(DoseLog.patient_id.in_(allowed_ids))
+            .order_by(DoseLog.scheduled_time.asc())
+            .all()
+        )
+        notifs = (
+            db.query(NotificationLog)
+            .filter(NotificationLog.patient_id.in_(allowed_ids))
+            .order_by(NotificationLog.created_at.desc())
+            .limit(12)
+            .all()
+        )
+
+        patients_map = {p.id: p for p in patients}
+        meds_map = {m.id: m for m in meds}
+
+        med_predictions = {}
+        meds_by_patient = {}
+        for m in meds:
+            p_logs = [l for l in all_logs if l.patient_id == m.patient_id]
+            pred = compute_refill_prediction(m, dose_logs=p_logs)
+            med_predictions[m.id] = pred
+            meds_by_patient.setdefault(m.patient_id, []).append(m)
+
+        # Deduplicate today's logs per (patient_id, medication_id, slot)
+        today_schedule = []
+        seen_today = set()
+        for log in all_logs:
+            if log.scheduled_date != today_str:
+                continue
+            key = (log.patient_id, log.medication_id, log.slot)
+            if key in seen_today:
+                continue
+            seen_today.add(key)
+            med = meds_map.get(log.medication_id)
+            pat = patients_map.get(log.patient_id)
+            if not med or not pat:
+                continue
+            pred = med_predictions.get(med.id)
+            today_schedule.append(
+                {
+                    "id": log.id,
+                    "patient_id": pat.id,
+                    "patient_name": pat.full_name,
+                    "medication_id": med.id,
+                    "medication_name": med.name,
+                    "dosage": med.dosage,
+                    "unit": med.unit,
+                    "condition_category": med.condition_category,
+                    "slot": log.slot,
+                    "scheduled_time": log.scheduled_time,
+                    "status": log.status,
+                    "remaining_stock": round(float(med.remaining_stock), 1),
+                    "days_remaining": pred["days_remaining"] if pred else 0,
+                    "urgency": pred["urgency"] if pred else "nominal",
+                }
+            )
+
+        completed_14d = [
+            l for l in all_logs
+            if l.scheduled_date >= cutoff_str and l.status in ("taken", "missed")
+        ]
+        taken_14d = sum(1 for l in completed_14d if l.status == "taken")
+        missed_14d = sum(1 for l in completed_14d if l.status == "missed")
+        total_14d = len(completed_14d)
+        adherence_rate = round((taken_14d / total_14d) * 100, 1) if total_14d else 0.0
+
+        patient_cards = []
+        for p in patients:
+            p_meds = meds_by_patient.get(p.id, [])
+            p_today = [d for d in today_schedule if d["patient_id"] == p.id]
+            p_completed = [
+                l for l in completed_14d
+                if l.patient_id == p.id
+            ]
+            p_taken = sum(1 for l in p_completed if l.status == "taken")
+            p_adh = round((p_taken / len(p_completed)) * 100, 1) if p_completed else 0.0
+            p_low_stock = sum(
+                1 for m in p_meds
+                if med_predictions.get(m.id, {}).get("urgency") in ("critical", "warning")
+            )
+            patient_cards.append(
+                {
+                    **_serialize_patient(p),
+                    "active_medications": len(p_meds),
+                    "today_taken": sum(1 for d in p_today if d["status"] == "taken"),
+                    "today_missed": sum(1 for d in p_today if d["status"] == "missed"),
+                    "today_total": len(p_today),
+                    "adherence_rate": p_adh,
+                    "low_stock_count": p_low_stock,
+                }
+            )
+
+        refill_alerts = sum(
+            1 for pred in med_predictions.values()
+            if pred.get("urgency") in ("critical", "warning")
+        )
+        doses_taken_today = sum(1 for d in today_schedule if d["status"] == "taken")
+        doses_missed_today = sum(1 for d in today_schedule if d["status"] == "missed")
+        doses_pending_today = sum(
+            1 for d in today_schedule if d["status"] in ("pending", "snoozed")
+        )
+
+        return jsonify(
+            {
+                "summary": {
+                    "assigned_patients": len(patients),
+                    "doses_taken_today": doses_taken_today,
+                    "doses_missed_today": doses_missed_today,
+                    "doses_pending_today": doses_pending_today,
+                    "total_doses_today": len(today_schedule),
+                    "refill_alerts": refill_alerts,
+                    "adherence_rate": adherence_rate,
+                    "taken_14d": taken_14d,
+                    "missed_14d": missed_14d,
+                    "total_14d": total_14d,
+                },
+                "patients": patient_cards,
+                "today_schedule": today_schedule,
+                "alerts": [
+                    {
+                        "id": n.id,
+                        "patient_id": n.patient_id,
+                        "patient_name": patients_map[n.patient_id].full_name
+                        if n.patient_id in patients_map
+                        else "Patient",
+                        "medication_id": n.medication_id,
+                        "alert_type": n.alert_type,
+                        "channel": n.channel,
+                        "title": n.title,
+                        "message": n.message,
+                        "is_read": n.is_read,
+                        "created_at": n.created_at.isoformat() if n.created_at else None,
+                    }
+                    for n in notifs
+                ],
+            }
+        )
     finally:
         db.close()
 

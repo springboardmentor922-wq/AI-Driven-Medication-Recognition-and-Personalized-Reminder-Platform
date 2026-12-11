@@ -1,10 +1,11 @@
+import "dotenv/config";
 import express from "express";
+import fs from "fs";
 import http from "http";
 import path from "path";
-import { spawn, ChildProcess } from "child_process";
+import { ChildProcess, spawn, spawnSync } from "child_process";
 import { fileURLToPath } from "url";
-
-import fs from "fs";
+import { mountNodeApi } from "./server/nodeApi";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,8 +24,26 @@ function resolvePythonExecutable(): string {
   return process.platform === "win32" ? "python" : "python3";
 }
 
-function startFlaskBackend(): void {
+function checkFlaskHealth(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = http.get(`http://127.0.0.1:${FLASK_PORT}/api/health`, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on("error", () => resolve(false));
+    req.setTimeout(1000, () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function startAndWaitForFlask(timeoutMs = 12000): Promise<boolean> {
   const backendEntry = path.join(__dirname, "backend", "app.py");
+  if (!fs.existsSync(backendEntry)) {
+    return false;
+  }
+
   const pythonBin = resolvePythonExecutable();
   const pydepsDir = path.join(__dirname, ".pydeps");
   const usingVenv =
@@ -37,46 +56,78 @@ function startFlaskBackend(): void {
   const pythonPath = useBundledLinuxDeps
     ? `${pydepsDir}${existingPyPath}`
     : process.env.PYTHONPATH;
-  flaskProcess = spawn(pythonBin, [backendEntry], {
-    cwd: path.join(__dirname, "backend"),
-    env: {
-      ...process.env,
-      FLASK_PORT: String(FLASK_PORT),
-      PYTHONUNBUFFERED: "1",
-      ...(pythonPath ? { PYTHONPATH: pythonPath } : {}),
-    },
-    stdio: "inherit",
+
+  const spawnEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    FLASK_PORT: String(FLASK_PORT),
+    PYTHONUNBUFFERED: "1",
+    ...(pythonPath ? { PYTHONPATH: pythonPath } : {}),
+  };
+
+  // Silent preflight check: verify Python & required Flask/SQLAlchemy/Werkzeug packages exist
+  const probe = spawnSync(
+    pythonBin,
+    ["-c", "import flask, sqlalchemy, werkzeug, pymysql, PIL"],
+    { env: spawnEnv, stdio: "ignore", timeout: 4000 }
+  );
+  if (probe.error || probe.status !== 0) {
+    console.log(
+      "[PillSync] Python Flask dependencies not installed in this runtime; starting with embedded Node.js API."
+    );
+    return false;
+  }
+
+  let spawnFailed = false;
+  try {
+    flaskProcess = spawn(pythonBin, [backendEntry], {
+      cwd: path.join(__dirname, "backend"),
+      env: spawnEnv,
+      stdio: "inherit",
+    });
+  } catch (err) {
+    console.warn(
+      `[PillSync] Could not spawn Python backend (${(err as Error).message}); switching to embedded Node API.`
+    );
+    return false;
+  }
+
+  flaskProcess.on("error", (err) => {
+    spawnFailed = true;
+    flaskProcess = null;
+    console.warn(
+      `[PillSync] Python runtime unavailable (${err.message}); switching to embedded Node API.`
+    );
   });
 
   flaskProcess.on("exit", (code) => {
     if (code !== null && code !== 0) {
-      console.error(`[PillSync] Flask backend exited with code ${code}`);
+      spawnFailed = true;
+      console.warn(
+        `[PillSync] Flask backend exited with code ${code}; using embedded Node API fallback if not ready.`
+      );
     }
+    flaskProcess = null;
   });
-}
 
-async function waitForFlask(timeoutMs = 15000): Promise<void> {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
-    try {
-      const ok = await new Promise<boolean>((resolve) => {
-        const req = http.get(`http://127.0.0.1:${FLASK_PORT}/api/health`, (res) => {
-          res.resume();
-          resolve(res.statusCode === 200);
-        });
-        req.on("error", () => resolve(false));
-        req.setTimeout(1000, () => {
-          req.destroy();
-          resolve(false);
-        });
-      });
-      if (ok) return;
-    } catch {
-      // retry
+    if (spawnFailed) {
+      return false;
     }
-    await new Promise((r) => setTimeout(r, 300));
+    if (await checkFlaskHealth()) {
+      return true;
+    }
+    await new Promise((r) => setTimeout(r, 250));
   }
-  console.warn("[PillSync] Flask backend health check timed out; continuing server startup.");
+
+  console.warn(
+    "[PillSync] Flask backend health check timed out; switching to embedded Node API."
+  );
+  if (flaskProcess && !flaskProcess.killed) {
+    flaskProcess.kill("SIGTERM");
+    flaskProcess = null;
+  }
+  return false;
 }
 
 function proxyApiToFlask(req: express.Request, res: express.Response): void {
@@ -109,13 +160,17 @@ function proxyApiToFlask(req: express.Request, res: express.Response): void {
 }
 
 async function bootstrap() {
-  startFlaskBackend();
-  await waitForFlask();
+  const flaskReady = await startAndWaitForFlask();
 
   const app = express();
 
-  // Proxy all /api/* traffic directly to Python Flask + SQLAlchemy API
-  app.use("/api", proxyApiToFlask);
+  if (flaskReady) {
+    // Proxy all /api/* traffic directly to Python Flask + SQLAlchemy API
+    app.use("/api", proxyApiToFlask);
+  } else {
+    // Cloud Run / Node-only runtime: serve full API directly from Express
+    mountNodeApi(app);
+  }
 
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
@@ -136,7 +191,12 @@ async function bootstrap() {
   }
 
   const server = app.listen(PORT, "0.0.0.0", () => {
-    console.log(`[PillSync] Server listening on http://0.0.0.0:${PORT} (Flask API on :${FLASK_PORT})`);
+    const modeLabel = flaskReady
+      ? `Flask API on :${FLASK_PORT}`
+      : "Embedded Node.js API";
+    console.log(
+      `[PillSync] Server listening on http://0.0.0.0:${PORT} (${modeLabel})`
+    );
   });
 
   const shutdown = () => {

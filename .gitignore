@@ -7,8 +7,7 @@ coverage/
 .env*
 !.env.example
 .venv/
+.pydeps/
 __pycache__/
 *.pyc
 backend/pillsync.db
-
-.pydeps/
