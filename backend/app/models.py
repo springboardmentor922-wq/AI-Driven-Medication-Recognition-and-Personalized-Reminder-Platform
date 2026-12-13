@@ -89,3 +89,8 @@ class DoseHistory(Base):
     status = Column(String(20), default="Pending")      # Pending, Taken, Missed, Snoozed
     snooze_until = Column(String(20), nullable=True)
     medicine = relationship("Medicine")
+class RefillAlertLog(Base):
+    __tablename__ = "refill_alert_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    medicine_id = Column(Integer, ForeignKey("medicines.id"), nullable=False)
+    alert_date = Column(String(20), nullable=False)

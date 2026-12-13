@@ -16,27 +16,35 @@ SMTP_EMAIL = os.getenv("SMTP_EMAIL", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 
 
-def send_email_reminder(to_email: str, patient_name: str, med_name: str, dosage: str, time_str: str):
+def send_email(to_email: str, subject: str, body: str) -> bool:
+    """Generic email sender (Gmail SMTP). Returns True if sent."""
     if not SMTP_EMAIL or not SMTP_PASSWORD:
-        print(f"[EMAIL REMINDER LOG] To: {to_email} | Take {med_name} ({dosage}) at {time_str}")
-        return
+        print(f"[EMAIL LOG] To: {to_email} | {subject}")
+        return False
     try:
-        msg = MIMEText(
-            f"Hello {patient_name},\n\n"
-            f"This is your PillSync Medicine Reminder:\n"
-            f"Medicine: {med_name} ({dosage})\n"
-            f"Scheduled Time: {time_str}\n\n"
-            f"Please log in to PillSync to mark this dose as Taken."
-        )
-        msg["Subject"] = f"PillSync Reminder: Time for {med_name}"
+        msg = MIMEText(body)
+        msg["Subject"] = subject
         msg["From"] = SMTP_EMAIL
         msg["To"] = to_email
-
-        with smtplib.SMTP_SSL("://gmail.com", 465) as server:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as server:
             server.login(SMTP_EMAIL, SMTP_PASSWORD)
             server.send_message(msg)
+        print(f"[EMAIL SENT] To: {to_email} | {subject}")
+        return True
     except Exception as e:
         print("Email send skipped/error:", e)
+        return False
+
+
+def send_email_reminder(to_email: str, patient_name: str, med_name: str, dosage: str, time_str: str):
+    body = (
+        f"Hello {patient_name},\n\n"
+        f"This is your PillSync Medicine Reminder:\n"
+        f"Medicine: {med_name} ({dosage})\n"
+        f"Scheduled Time: {time_str}\n\n"
+        f"Please log in to PillSync to mark this dose as Taken."
+    )
+    send_email(to_email, f"PillSync Reminder: Time for {med_name}", body)
 
 
 def check_scheduled_reminders():
@@ -224,7 +232,7 @@ def trigger_test(sched_id: int, user=Depends(get_current_user), db: Session = De
     db.commit()
     if sched.medicine:
         send_email_reminder(user.email, user.full_name, sched.medicine.name, sched.dosage, sched.exact_time)
-    return {"message": "Reminder triggered & email logged!"}
+    return {"message": "Reminder triggered. Check terminal for [EMAIL SENT] or error."}
 
 
 @router.post("/reminders/{dose_id}/respond")
@@ -277,4 +285,3 @@ def dose_history(period: str = "all", user=Depends(get_current_user), db: Sessio
         }
         for r in rows
     ]
-

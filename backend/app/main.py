@@ -1,8 +1,12 @@
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.background import BackgroundScheduler
 from .database import engine, Base, SessionLocal
-from . import models, auth, profile, admin, medication, caregiver, ocr, refill
+from . import models, auth, profile, admin, medication, caregiver, ocr, refill, refill_alerts
 from .security import hash_password
 
 Base.metadata.create_all(bind=engine)
@@ -41,6 +45,7 @@ seed_admin()
 
 scheduler = BackgroundScheduler()
 scheduler.add_job(medication.check_scheduled_reminders, "interval", seconds=30)
+scheduler.add_job(refill_alerts.scheduled_refill_job, "cron", hour=9, minute=0)
 scheduler.start()
 
 app = FastAPI(title="PillSync API")
@@ -59,6 +64,8 @@ app.include_router(medication.router)
 app.include_router(caregiver.router)
 app.include_router(ocr.router)
 app.include_router(refill.router)
+app.include_router(refill_alerts.router)
+
 
 @app.get("/")
 def home():
