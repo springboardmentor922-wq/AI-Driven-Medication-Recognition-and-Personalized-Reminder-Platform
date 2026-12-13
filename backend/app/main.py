@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.background import BackgroundScheduler
 from .database import engine, Base, SessionLocal
-from . import models, auth, profile, admin, medication, caregiver, ocr, refill, refill_alerts
+from . import models, auth, profile, admin, medication, caregiver, ocr, refill, refill_alerts, analytics
 from .security import hash_password
 
 Base.metadata.create_all(bind=engine)
@@ -65,6 +65,7 @@ app.include_router(caregiver.router)
 app.include_router(ocr.router)
 app.include_router(refill.router)
 app.include_router(refill_alerts.router)
+app.include_router(analytics.router)
 
 
 @app.get("/")
