@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.background import BackgroundScheduler
 from .database import engine, Base, SessionLocal
-from . import models, auth, profile, admin, medication, caregiver, ocr
+from . import models, auth, profile, admin, medication, caregiver, ocr, refill
 from .security import hash_password
 
 Base.metadata.create_all(bind=engine)
@@ -58,7 +58,7 @@ app.include_router(admin.router)
 app.include_router(medication.router)
 app.include_router(caregiver.router)
 app.include_router(ocr.router)
-
+app.include_router(refill.router)
 
 @app.get("/")
 def home():
