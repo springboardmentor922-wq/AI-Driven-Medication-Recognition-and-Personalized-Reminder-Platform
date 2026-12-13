@@ -1,0 +1,73 @@
+﻿# Environment and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+**/.env.example
+
+!**/.env.example
+# Dependencies
+node_modules/
+**/node_modules/
+venv/
+.venv/
+**/venv/
+**/.venv/
+
+# Python generated files
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Frontend build output
+dist/
+build/
+coverage/
+
+# Logs and temporary files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Local databases and database backups
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+
+# PillSync development backups and audit artifacts
+PillSync_*
+**/PillSync_*
+*_Backup_*/
+*_Backups/
+**/*_Backup_*/
+**/*_Backups/
+
+# Local IDE files
+.vscode/
+.idea/
+# Additional local backup and patch artifacts
+*.bak*
+*.backup*
+*.before_*
+*_failed_patch_*
+**/*_failed_patch_*
+PillSync_Deployment_Backup_*/
+**/PillSync_Deployment_Backup_*/
+
+# Root-level accidental dependency stubs; actual app is in frontend/
+/package.json
+/package-lock.json
+# Local-only PillSync artifacts and unsafe database utilities
+/frontend/backup-dashboard-before-redesign/
+/backend/refill_implementation_audit.txt
+/backend/create_all_tables.py
+/backend/create_medication_tables.py
+
+# Local Windows-only reminder worker launcher
+/backend/scripts/run_reminder_worker_hidden.vbs

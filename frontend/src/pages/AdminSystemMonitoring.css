@@ -1,0 +1,488 @@
+﻿.monitor-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  color: #18352b;
+}
+
+.monitor-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.monitor-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #648477;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.monitor-eyebrow > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #31a77a;
+  box-shadow: 0 0 0 4px #31a77a18;
+}
+
+.monitor-welcome h1 {
+  margin: 10px 0 5px;
+  color: #18352b;
+  font-size: clamp(25px, 3vw, 32px);
+  font-weight: 750;
+  letter-spacing: -1.1px;
+}
+
+.monitor-welcome p {
+  max-width: 620px;
+  margin: 0;
+  color: #7b9087;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.monitor-refresh-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid #dce9e2;
+  border-radius: 11px;
+  background: #fff;
+  color: #286c50;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: .2s ease;
+}
+
+.monitor-refresh-button:hover:not(:disabled) {
+  border-color: #9ac9b0;
+  background: #f5fbf7;
+  transform: translateY(-1px);
+}
+
+.monitor-refresh-button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.monitor-overall {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 19px 21px;
+  border: 1px solid #dcece2;
+  border-radius: 16px;
+  background: linear-gradient(115deg, #f0faf4, #fff 80%);
+}
+
+.monitor-overall-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  place-items: center;
+  border-radius: 14px;
+  background: #dff3e7;
+  color: #218354;
+}
+
+.monitor-overall-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.monitor-overall-copy > span {
+  color: #719080;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.monitor-overall-copy strong {
+  color: #244c39;
+  font-size: 15px;
+}
+
+.monitor-overall-copy small {
+  color: #81958a;
+  font-size: 11px;
+}
+
+.monitor-health-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.monitor-health-pill.healthy {
+  background: #e5f6eb;
+  color: #25804e;
+}
+
+.monitor-health-pill.degraded {
+  background: #fff0e7;
+  color: #bd6636;
+}
+
+.monitor-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.monitor-metric-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 17px 15px;
+  border: 1px solid #e8eee9;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 4px 15px #173b2810;
+}
+
+.monitor-metric-icon,
+.monitor-panel-heading-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+}
+
+.monitor-metric-icon {
+  width: 39px;
+  height: 39px;
+}
+
+.monitor-metric-icon.blue,
+.monitor-panel-heading-icon.blue {
+  background: #e9f2ff;
+  color: #477cc0;
+}
+
+.monitor-metric-icon.green,
+.monitor-panel-heading-icon.green {
+  background: #e6f6ed;
+  color: #319064;
+}
+
+.monitor-metric-icon.violet,
+.monitor-panel-heading-icon.violet {
+  background: #f0ebff;
+  color: #8265c4;
+}
+
+.monitor-metric-icon.amber,
+.monitor-panel-heading-icon.amber {
+  background: #fff3df;
+  color: #b88335;
+}
+
+.monitor-metric-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.monitor-metric-copy > span {
+  color: #81948a;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.monitor-metric-copy strong {
+  overflow-wrap: anywhere;
+  color: #244b39;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.monitor-metric-copy small {
+  color: #94a39b;
+  font-size: 10px;
+}
+
+.monitor-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 15px;
+}
+
+.monitor-panel {
+  min-width: 0;
+  padding: 19px;
+  border: 1px solid #e7eee9;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 4px 15px #173b2809;
+}
+
+.monitor-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 17px;
+}
+
+.monitor-panel-heading-icon {
+  width: 38px;
+  height: 38px;
+}
+
+.monitor-panel-heading h2 {
+  margin: 0 0 4px;
+  color: #244536;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.monitor-panel-heading p {
+  margin: 0;
+  color: #91a097;
+  font-size: 10px;
+}
+
+.monitor-details {
+  display: flex;
+  flex-direction: column;
+}
+
+.monitor-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 43px;
+  padding: 9px 0;
+  border-bottom: 1px solid #eff3f0;
+}
+
+.monitor-detail-row:last-child {
+  border-bottom: 0;
+}
+
+.monitor-detail-row > span {
+  color: #82948a;
+  font-size: 11px;
+}
+
+.monitor-detail-row > strong {
+  color: #365c49;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.monitor-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.monitor-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 13px;
+  padding: 11px;
+  border: 1px solid #f4dfc9;
+  border-radius: 10px;
+  background: #fff8ef;
+  color: #98643a;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.monitor-notice svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.monitor-events-panel {
+  width: 100%;
+}
+
+.monitor-event-count {
+  margin-left: auto;
+  padding: 5px 9px;
+  border-radius: 20px;
+  background: #f0f5f1;
+  color: #70887a;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.monitor-event-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 390px;
+  overflow-y: auto;
+}
+
+.monitor-event {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 2px;
+  border-bottom: 1px solid #eff3f0;
+}
+
+.monitor-event:last-child {
+  border-bottom: 0;
+}
+
+.monitor-event-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: #56a77b;
+  box-shadow: 0 0 0 3px #56a77b19;
+}
+
+.monitor-event p {
+  margin: 0;
+  color: #60786a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.monitor-footnote {
+  color: #94a39a;
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+.monitor-loading,
+.monitor-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  min-height: 130px;
+  padding: 25px;
+  border: 1px dashed #dce8df;
+  border-radius: 14px;
+  color: #81968a;
+  font-size: 12px;
+  text-align: center;
+}
+
+.monitor-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 15px;
+  border: 1px solid #f1d6d2;
+  border-radius: 11px;
+  background: #fff6f4;
+  color: #a64f46;
+  font-size: 12px;
+}
+
+.monitor-error span {
+  flex: 1;
+}
+
+.monitor-error button {
+  border: 0;
+  background: transparent;
+  color: #a64f46;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.monitor-spin {
+  animation: monitor-spin 1s linear infinite;
+}
+
+@keyframes monitor-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 1150px) {
+  .monitor-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 750px) {
+  .monitor-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .monitor-welcome {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .monitor-refresh-button {
+    align-self: flex-start;
+  }
+
+  .monitor-overall {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding: 15px;
+  }
+
+  .monitor-overall-copy {
+    flex-basis: calc(100% - 65px);
+  }
+
+  .monitor-overall > .monitor-health-pill {
+    margin-left: 60px;
+  }
+
+  .monitor-metrics-grid {
+    gap: 9px;
+  }
+
+  .monitor-metric-card {
+    flex-direction: column;
+    gap: 9px;
+    padding: 13px;
+  }
+
+  .monitor-metric-copy strong {
+    font-size: 14px;
+  }
+
+  .monitor-panel {
+    padding: 14px;
+  }
+
+  .monitor-detail-row {
+    align-items: flex-start;
+  }
+
+  .monitor-detail-row > strong {
+    max-width: 60%;
+  }
+}

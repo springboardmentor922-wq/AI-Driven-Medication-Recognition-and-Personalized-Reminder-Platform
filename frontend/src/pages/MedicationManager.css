@@ -1,0 +1,258 @@
+.mm-page{width:100%;color:#24463b}.mm-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:18px}.mm-heading h1{margin:7px 0 0;color:#193d35;font:800 clamp(26px,3vw,35px) 'Manrope',sans-serif;letter-spacing:-1px}.mm-heading p{margin:7px 0 0;color:#879890;font-size:13px}.mm-kicker{display:inline-flex;align-items:center;gap:7px;color:#16866d;font-size:10px;font-weight:800;letter-spacing:1px}.mm-btn{min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 14px;border-radius:9px;font-size:11px;font-weight:800;cursor:pointer}.mm-primary{border:1px solid #16866d;color:#fff;background:#16866d}.mm-primary:hover{background:#116d59}.mm-secondary{border:1px solid #e2ebe6;color:#5f796c;background:#fff}.mm-note{display:flex;gap:9px;padding:12px 14px;margin-bottom:20px;border:1px solid #e1eee6;border-radius:10px;color:#708b7e;background:#f5faf6;font-size:10px;line-height:1.6}.mm-note svg{flex:none;color:#16866d}.mm-alert{display:flex;align-items:center;gap:9px;padding:11px 13px;margin-bottom:14px;border:1px solid #f0d7d4;border-radius:9px;color:#a65f59;background:#fff6f4;font-size:11px}.mm-alert span{flex:1}.mm-alert button{border:0;background:none;color:inherit}.mm-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}.mm-stats article{padding:14px 17px;border:1px solid #e8efeb;border-radius:13px;background:#fff}.mm-stats small,.mm-stats strong{display:block}.mm-stats small{color:#8b9a92;font-size:10px}.mm-stats strong{margin-top:5px;color:#24483b;font:800 22px 'Manrope',sans-serif}.mm-tools{display:flex;justify-content:space-between;gap:12px;margin-bottom:16px}.mm-search,.mm-filter{min-height:41px;display:flex;align-items:center;gap:9px;padding:0 11px;border:1px solid #e5ede8;border-radius:9px;color:#8ba096;background:#fff}.mm-search{width:min(470px,100%)}.mm-search input{width:100%;border:0;outline:0;color:#355548;background:transparent;font-size:11px}.mm-filter select{border:0;outline:0;color:#496b5a;background:transparent;font-size:10px}.mm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.mm-card{position:relative;padding:17px;border:1px solid #e7efea;border-radius:14px;background:#fff;box-shadow:0 8px 24px rgba(27,69,57,.035)}.mm-card-top{display:flex;align-items:center;justify-content:space-between}.mm-pill-icon{width:39px;height:39px;display:grid;place-items:center;border-radius:11px;color:#16866d;background:#eaf6f1}.mm-status{padding:5px 9px;border-radius:20px;color:#7f8b85;background:#f0f3f1;font-size:9px;font-weight:800}.mm-status.is-active{color:#258366;background:#eaf6f0}.mm-card h3{margin:13px 0 4px;color:#2d4c40;font:800 15px 'Manrope',sans-serif;overflow-wrap:anywhere}.mm-subtitle{margin:0;color:#8c9b93;font-size:10px}.mm-details{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:15px;padding:13px 0;border-top:1px solid #edf2ee;border-bottom:1px solid #edf2ee}.mm-details small,.mm-details strong{display:block}.mm-details small{color:#9aa79f;font-size:9px}.mm-details strong{margin-top:4px;color:#496858;font-size:10px;overflow-wrap:anywhere}.mm-extra{margin:9px 0 0;color:#7e9387;font-size:10px;line-height:1.5}.mm-card-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid #edf2ee}.mm-card-actions button{min-height:29px;display:inline-flex;align-items:center;gap:5px;padding:0 8px;border:1px solid #e8efea;border-radius:7px;color:#668174;background:#fff;font-size:9px;font-weight:800;cursor:pointer}.mm-card-actions button:hover{border-color:#c7dfd2;color:#16866d}.mm-card-actions .mm-delete{margin-left:auto;color:#ae7771}.mm-busy{position:absolute;inset:0;display:grid;place-items:center;border-radius:14px;color:#16866d;background:#ffffffb8}.mm-state{min-height:245px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:25px;border:1px dashed #dcebe3;border-radius:14px;color:#82988c;background:#fbfdfb;text-align:center}.mm-state strong{color:#36574a;font:800 14px 'Manrope',sans-serif}.mm-state p{margin:0;color:#91a199;font-size:11px}.mm-empty-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;color:#16866d;background:#e9f6f1}.mm-backdrop{position:fixed;z-index:1000;inset:0;display:flex;align-items:center;justify-content:center;overflow:auto;padding:18px;background:#122a22a8;backdrop-filter:blur(4px)}.mm-dialog{width:min(650px,100%);max-height:92vh;overflow:auto;padding:22px;border-radius:17px;background:#fff;box-shadow:0 24px 80px #0d2c2033}.mm-dialog-head{display:flex;justify-content:space-between;gap:14px;margin-bottom:18px}.mm-dialog-head h2{margin:6px 0;color:#24483b;font:800 22px 'Manrope',sans-serif}.mm-dialog-head p{margin:0;color:#91a199;font-size:11px}.mm-icon-btn{width:34px;height:34px;display:grid;place-items:center;border:1px solid #e8efea;border-radius:9px;color:#779084;background:white}.mm-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.mm-field{display:flex;flex-direction:column;gap:6px;min-width:0;color:#597466;font-size:10px;font-weight:800}.mm-wide{grid-column:1/-1}.mm-field input,.mm-field select,.mm-field textarea{width:100%;min-height:39px;padding:9px 10px;border:1px solid #e4ece7;border-radius:8px;outline:0;color:#36594a;background:white;font:400 11px inherit}.mm-field input:focus,.mm-field select:focus,.mm-field textarea:focus{border-color:#9acdb7;box-shadow:0 0 0 3px #16866d12}.mm-active{display:flex;align-items:center;gap:9px;padding:10px;border:1px solid #e7efea;border-radius:9px;color:#496858;font-size:10px}.mm-active input{accent-color:#16866d}.mm-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid #edf2ee}.mm-error{color:#a65f59;font-size:10px}.mm-spin{animation:mm-spin .8s linear infinite}@keyframes mm-spin{to{transform:rotate(360deg)}}@media(max-width:760px){.mm-grid{grid-template-columns:1fr}}@media(max-width:560px){.mm-heading{align-items:flex-start;flex-direction:column}.mm-heading>.mm-btn{width:100%}.mm-stats{gap:7px}.mm-stats article{padding:11px}.mm-stats small{font-size:9px}.mm-tools{flex-direction:column}.mm-search,.mm-filter{width:100%}.mm-filter select{flex:1}.mm-form-grid{grid-template-columns:1fr}.mm-wide{grid-column:auto}.mm-backdrop{padding:8px}.mm-dialog{margin:auto 0;padding:16px}.mm-form-actions{flex-direction:column-reverse}.mm-form-actions .mm-btn{width:100%}}
+
+/* Stage 1B: medication quantity and archive states */
+.mm-field-hint {
+  color: #91a199;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.mm-status.is-discontinued {
+  color: #986b56;
+  background: #f8eee7;
+}
+
+.mm-card-discontinued {
+  background: #fdfdfc;
+}
+
+.mm-card-discontinued .mm-pill-icon {
+  color: #8b9a92;
+  background: #f0f3f1;
+}
+
+.mm-archive-note {
+  margin: 10px 0 0;
+  padding: 9px 10px;
+  border: 1px solid #f0e5d9;
+  border-radius: 8px;
+  color: #92745f;
+  background: #fcf7f1;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.mm-card-actions .mm-archive {
+  margin-left: auto;
+  color: #986b56;
+  border-color: #f0e5d9;
+}
+
+.mm-card-actions .mm-archive:hover {
+  color: #80543e;
+  border-color: #dfc5b2;
+}
+/* Stage 2: medication refill management */
+.mm-stock-panel {
+  margin-top: 13px;
+  padding: 12px;
+  border: 1px solid #e5eee8;
+  border-radius: 10px;
+  background: #f8fbf8;
+}
+
+.mm-stock-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #82968a;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.mm-stock-ok,
+.mm-stock-low,
+.mm-stock-unset {
+  padding: 4px 7px;
+  border-radius: 20px;
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.mm-stock-ok { color: #258366; background: #eaf6f0; }
+.mm-stock-low { color: #a65f42; background: #fff0e7; }
+.mm-stock-unset { color: #8b7960; background: #f4efe5; }
+
+.mm-stock-number {
+  display: block;
+  margin-top: 7px;
+  color: #24483b;
+  font: 800 21px 'Manrope', sans-serif;
+}
+
+.mm-stock-number small {
+  margin-left: 5px;
+  color: #8b9a92;
+  font: 500 9px sans-serif;
+}
+
+.mm-stock-help {
+  margin: 5px 0 0;
+  color: #92745f;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.mm-refill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.mm-refill-actions button {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid #dfece4;
+  border-radius: 7px;
+  color: #39745d;
+  background: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mm-refill-actions button:hover:not(:disabled) {
+  border-color: #9bcbb2;
+  color: #16866d;
+}
+
+.mm-refill-actions button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.mm-refill-dialog { width: min(480px, 100%); }
+
+.mm-refill-current,
+.mm-refill-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 15px;
+  padding: 12px;
+  border: 1px solid #e5eee8;
+  border-radius: 9px;
+  color: #779084;
+  background: #f8fbf8;
+  font-size: 10px;
+}
+
+.mm-refill-current strong,
+.mm-refill-preview strong {
+  color: #24483b;
+  font-size: 13px;
+}
+
+.mm-refill-notes { margin-top: 13px; }
+
+.mm-refill-preview {
+  margin: 14px 0 0;
+  border-color: #dceee3;
+  color: #39745d;
+  background: #f1faf4;
+}
+
+.mm-refill-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px;
+  border: 1px solid #f0d7d4;
+  border-radius: 8px;
+  color: #a65f59;
+  background: #fff6f4;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.mm-refill-error svg { flex: none; }
+
+.mm-history-content {
+  max-height: 390px;
+  overflow-y: auto;
+}
+
+.mm-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.mm-history-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid #e8efea;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.mm-history-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 9px;
+  color: #16866d;
+  background: #eaf6f1;
+}
+
+.mm-history-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mm-history-main strong {
+  color: #315b47;
+  font-size: 11px;
+}
+
+.mm-history-main span,
+.mm-history-stock span {
+  color: #91a199;
+  font-size: 9px;
+}
+
+.mm-history-main p {
+  margin: 3px 0 0;
+  color: #728a7d;
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
+.mm-history-stock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+}
+
+.mm-history-stock small {
+  color: #496858;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+@media(max-width: 420px) {
+  .mm-refill-actions button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .mm-history-item { gap: 7px; padding: 9px; }
+  .mm-history-stock small { font-size: 8px; }
+}
