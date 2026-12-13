@@ -1,0 +1,6 @@
+.env
+venv/
+__pycache__/
+*.pyc
+# Firebase private credentials
+/backend/secure/
