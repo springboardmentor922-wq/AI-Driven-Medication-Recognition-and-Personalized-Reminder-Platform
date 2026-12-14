@@ -1244,6 +1244,84 @@ const adminController = {
     return res.json(db.auditLogs || []);
   },
 
+  async getAnalytics(req, res) {
+    let users = [];
+    let medicines = [];
+    let doseLogs = [];
+    let prescriptions = [];
+    let assignments = [];
+    let schedules = [];
+
+    if (isMongoConnected()) {
+      const User = require("../models/User");
+      const Medicine = require("../models/Medicine");
+      const DoseLog = require("../models/DoseLog");
+      const Prescription = require("../models/Prescription");
+      const CaregiverAssignment = require("../models/CaregiverAssignment");
+      const MedicationSchedule = require("../models/MedicationSchedule");
+
+      [users, medicines, doseLogs, prescriptions, assignments, schedules] = await Promise.all([
+        User.find({}),
+        Medicine.find({}),
+        DoseLog.find({}),
+        Prescription.find({}),
+        CaregiverAssignment.find({}),
+        MedicationSchedule.find({}),
+      ]);
+    } else {
+      const db = getLocalDb();
+      users = db.users || [];
+      medicines = db.medicines || [];
+      doseLogs = db.doseLogs || [];
+      prescriptions = db.prescriptions || [];
+      assignments = db.caregiverAssignments || [];
+      schedules = db.schedules || [];
+    }
+
+    const adherence7 = adherenceService.calculateAdherence(doseLogs, 7);
+    const adherence30 = adherenceService.calculateAdherence(doseLogs, 30);
+
+    const activeMedicines = medicines.filter((m) => m.status === "active");
+    const lowStockCount = activeMedicines.filter(
+      (m) => refillService.calculateRefillEstimate(m, schedules).isLowStock
+    ).length;
+
+    return res.json({
+      users: {
+        total: users.length,
+        active: users.filter((u) => u.status === "active").length,
+        inactive: users.filter((u) => u.status !== "active").length,
+        patients: users.filter((u) => u.role === "patient").length,
+        caregivers: users.filter((u) => u.role === "caregiver").length,
+        admins: users.filter((u) => u.role === "admin").length,
+      },
+      medications: {
+        total: medicines.length,
+        active: activeMedicines.length,
+        archived: medicines.filter((m) => m.status === "archived").length,
+        lowStockCount,
+      },
+      adherence: {
+        sevenDay: adherence7,
+        thirtyDay: adherence30,
+        pendingToday: doseLogs.filter(
+          (d) => d.status === "pending" && d.date === new Date().toISOString().split("T")[0]
+        ).length,
+      },
+      prescriptions: {
+        total: prescriptions.length,
+        confirmed: prescriptions.filter((p) => p.status === "confirmed").length,
+        pendingReview: prescriptions.filter((p) => p.status === "pending_review").length,
+      },
+      authorizations: {
+        total: assignments.length,
+        active: assignments.filter((a) => a.status === "active").length,
+        pending: assignments.filter((a) => a.status === "pending").length,
+        revoked: assignments.filter((a) => a.status === "revoked").length,
+      },
+    });
+  },
+
   async getSettings(req, res) {
     const db = getLocalDb();
     return res.json(db.settings || {
