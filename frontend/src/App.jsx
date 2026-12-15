@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import "./App.css";
+import AnalyticsPanel from "./AnalyticsPanel";
 
 /* =====================================================================
    PillSync frontend. Talks to your FastAPI backend (VITE_API_URL, default
@@ -162,7 +163,9 @@ function Auth({ users, setUsers, onLogin, toast }) {
     if (r.online) {
       if (!r.ok) return toast("error", r.data.detail || "Login failed. Check your email and password.");
       store.set("token", r.data.access_token);
-      u = { ...r.data.user, role: norm(r.data.user.role) };
+      const me = await api("/me");
+      if (!me.ok) return toast("error", "Could not load your profile.");
+      u = { id: me.data.id, name: me.data.full_name, email: me.data.email, phone: me.data.phone || "", role: norm(me.data.role) };
     } else {
       u = role === "Admin" ? (f.email === ADMIN.email && f.password === ADMIN.password ? ADMIN : null) : users.find((x) => x.email === f.email && x.password === f.password);
       if (!u) return toast("error", "Backend is offline (demo mode) and no matching demo account was found. Register first.");
@@ -181,7 +184,7 @@ function Auth({ users, setUsers, onLogin, toast }) {
     setErr(er);
     if (Object.keys(er).length) return;
     setBusy(true);
-    const r = await api("/auth/register", "POST", { name: f.name, email: f.email, phone: f.phone, password: f.password, role: role.toLowerCase() });
+    const r = await api("/auth/register", "POST", { full_name: f.name, email: f.email, phone: f.phone, password: f.password, role: role.toLowerCase() });
     setBusy(false);
     if (r.online && !r.ok) return toast("error", r.data.detail || "Registration failed.");
     if (!r.online) {
@@ -359,7 +362,7 @@ function Patient({ user, onLogout, toast }) {
       <p className="sub left">SMS works on cellular signal without mobile internet. Email and Google Calendar need internet.</p></section>),
   };
   const nav = [["Dashboard", "🏠"], ["My Medicines", "💊"], ["Medication Schedule", "🗓️"], ["Prescriptions", "📄"], ["Medication History", "🕘"], ["Adherence Reports", "📊"], ["My Profile", "👤"], ["Settings", "⚙️"]];
-  return (<><Shell nav={nav} page={page} setPage={setPage} user={user} onLogout={onLogout} icon="🌸" title={`Hello, ${user.name.split(" ")[0]}! 👋`} sub="Take care, one dose at a time!" bell={{ n: cnt("Pending") + cnt("Missed"), page: "Medication Schedule" }}>{pages[page]}</Shell>
+  return (<><Shell nav={nav} page={page} setPage={setPage} user={user} onLogout={onLogout} icon="🌸" title={`Hello, ${user.name.split(" ")[0]}! 👋`} sub="Take care, one dose at a time!" bell={{ n: cnt("Pending") + cnt("Missed"), page: "Medication Schedule" }}>{page === "Adherence Reports" ? <AnalyticsPanel /> : pages[page]}</Shell>
     {view && <Modal title={view.name} onClose={() => setView(null)}>{view.pdf ? <iframe title="Prescription" src={view.url} className="pv" /> : <img src={view.url} alt="Prescription" className="pv" />}</Modal>}
     {remModal && <Modal title="Set Reminder" onClose={() => setRemModal(false)}><form onSubmit={setReminder}><select value={rem.id} onChange={(e) => setRem({ ...rem, id: e.target.value })}>{doses.map((d) => <option key={d.id} value={d.id}>{d.med.name} {d.med.dose} – {fmt(d.time)}</option>)}</select>
       <label className="lbl">New time<input type="time" value={rem.time} onChange={(e) => setRem({ ...rem, time: e.target.value })} /></label><button className="btn primary full">Save reminder</button></form></Modal>}</>);
