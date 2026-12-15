@@ -34,23 +34,23 @@ export default function PortalSidebar() {
   const getNavLinks = () => {
     if (user?.role === "caregiver") {
       return [
-        { label: "My Profile", href: "/caregiver/profile", icon: User },
         { label: "Dashboard", href: "/caregiver/dashboard", icon: LayoutDashboard },
         { label: "Monitored Patients", href: "/caregiver/patients", icon: Users },
         { label: "Missed-Dose Alerts", href: "/caregiver/alerts", icon: Bell },
         { label: "Refills & Stock", href: "/caregiver/refills", icon: RefreshCw },
         { label: "Adherence Reports", href: "/caregiver/reports", icon: FileBarChart },
+        { label: "My Profile", href: "/caregiver/profile", icon: User },
       ];
     }
 
     if (user?.role === "admin") {
       return [
-        { label: "My Profile", href: "/admin/profile", icon: User },
         { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
         { label: "User Accounts", href: "/admin/users", icon: Users },
         { label: "Authorizations", href: "/admin/assignments", icon: Shield },
         { label: "Activity Logs", href: "/admin/activity", icon: Activity },
         { label: "System Settings", href: "/admin/settings", icon: Settings },
+        { label: "My Profile", href: "/admin/profile", icon: User },
       ];
     }
 
