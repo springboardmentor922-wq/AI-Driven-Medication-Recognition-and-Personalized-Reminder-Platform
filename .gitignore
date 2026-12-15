@@ -56,3 +56,6 @@ backend/*.db
 frontend/dist/
 frontend/node_modules/
 
+
+# Lovable metadata
+.lovable/
