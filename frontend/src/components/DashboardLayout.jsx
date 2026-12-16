@@ -5,47 +5,36 @@ import {
   LayoutDashboard,
   UserRound,
   Pill,
-  Users,
-  Settings,
-  ScanLine,
+  CalendarDays,
+  ClipboardList,
   Bell,
-  Activity,
+  Settings,
   Menu,
   X,
   LogOut,
   ChevronRight,
-  Sparkles,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const navigation = {
   patient: [
-    { label: "Dashboard", path: "/patient/dashboard", icon: LayoutDashboard },
-    { label: "My Profile", path: "/patient/profile", icon: UserRound },
-    { label: "My Medications", path: "/patient/medications", icon: Pill },
+    { label: "Dashboard", path: "/patient/dashboard", icon: LayoutDashboard, available: true },
+    { label: "My Profile", path: "/patient/profile", icon: UserRound, available: true },
+    { label: "My Medications", path: "/patient/medications", icon: Pill, available: true },
+    { label: "Medication Schedule", path: "/patient/schedule", icon: CalendarDays, available: true },
+    { label: "Medication History", path: "/patient/history", icon: ClipboardList, available: true },
+    { label: "Notifications & Integrations", path: "/patient/notifications", icon: Bell, available: true },
   ],
   caregiver: [
-    { label: "Dashboard", path: "/caregiver/dashboard", icon: LayoutDashboard },
-    { label: "My Profile", path: "/caregiver/profile", icon: UserRound },
+    { label: "Dashboard", path: "/caregiver/dashboard", icon: LayoutDashboard, available: true },
+    { label: "My Profile", path: "/caregiver/profile", icon: UserRound, available: true },
   ],
   admin: [
-    { label: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
+    { label: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard, available: true },
   ],
 };
 
-const comingSoon = [
-  { label: "Medication Recognition", icon: ScanLine },
-  { label: "Prescription Scanner", icon: ScanLine },
-  { label: "Medication Reminders", icon: Bell },
-  { label: "Adherence Tracking", icon: Activity },
-  { label: "Refill Predictions", icon: Sparkles },
-];
-
-export default function DashboardLayout({
-  title,
-  subtitle,
-  children,
-}) {
+export default function DashboardLayout({ title, subtitle, children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -54,6 +43,7 @@ export default function DashboardLayout({
   const role = user?.role || "patient";
   const links = navigation[role] || navigation.patient;
   const userName = user?.full_name || user?.name || "User";
+
   const initials = userName
     .split(" ")
     .filter(Boolean)
@@ -64,6 +54,13 @@ export default function DashboardLayout({
   const handleLogout = () => {
     logout();
     navigate("/login");
+  };
+
+  const handleNavigation = (item) => {
+    if (!item.available) return;
+
+    navigate(item.path);
+    setMobileOpen(false);
   };
 
   return (
@@ -81,10 +78,12 @@ export default function DashboardLayout({
           <div className="brand-icon">
             <Pill size={23} />
           </div>
+
           <div>
             <h2>PillSync</h2>
             <span>Healthcare Platform</span>
           </div>
+
           <button
             className="mobile-close"
             onClick={() => setMobileOpen(false)}
@@ -94,10 +93,10 @@ export default function DashboardLayout({
           </button>
         </div>
 
-        <div className="sidebar-section-label">MAIN MENU</div>
+        <div className="sidebar-section-label">WORKSPACE</div>
 
         <nav className="sidebar-nav">
-          {links.map((item) => {
+          {links.filter((item) => item.available).map((item) => {
             const Icon = item.icon;
             const active = location.pathname === item.path;
 
@@ -105,10 +104,7 @@ export default function DashboardLayout({
               <button
                 key={item.path}
                 className={`nav-item ${active ? "active" : ""}`}
-                onClick={() => {
-                  navigate(item.path);
-                  setMobileOpen(false);
-                }}
+                onClick={() => handleNavigation(item)}
               >
                 <Icon size={19} />
                 <span>{item.label}</span>
@@ -118,29 +114,38 @@ export default function DashboardLayout({
           })}
         </nav>
 
-        <div className="sidebar-section-label coming-label">
-          UPCOMING FEATURES
-        </div>
+        {role === "patient" && (
+          <>
+            <div className="sidebar-section-label coming-label">
+              MILESTONE 2
+            </div>
 
-        <nav className="sidebar-nav">
-          {comingSoon.map((item) => {
-            const Icon = item.icon;
+            <nav className="sidebar-nav">
+              {links.filter((item) => !item.available).map((item) => {
+                const Icon = item.icon;
 
-            return (
-              <div className="nav-item nav-disabled" key={item.label}>
-                <Icon size={19} />
-                <span>{item.label}</span>
-                <span className="coming-soon-tag">Soon</span>
-              </div>
-            );
-          })}
-        </nav>
+                return (
+                  <div
+                    className="nav-item nav-disabled"
+                    key={item.path}
+                    title="This page is under development"
+                  >
+                    <Icon size={19} />
+                    <span>{item.label}</span>
+                    <span className="coming-soon-tag">Soon</span>
+                  </div>
+                );
+              })}
+            </nav>
+          </>
+        )}
 
         <div className="sidebar-bottom">
           <div className="sidebar-help">
             <div className="help-icon">
               <Settings size={18} />
             </div>
+
             <div>
               <strong>Need assistance?</strong>
               <span>Contact your administrator</span>
@@ -164,6 +169,7 @@ export default function DashboardLayout({
             >
               <Menu size={22} />
             </button>
+
             <div>
               <h1>{title}</h1>
               <p>{subtitle}</p>
@@ -172,6 +178,7 @@ export default function DashboardLayout({
 
           <div className="topbar-user">
             <div className="user-avatar">{initials || "U"}</div>
+
             <div className="user-details">
               <strong>{userName}</strong>
               <span>{role.charAt(0).toUpperCase() + role.slice(1)}</span>

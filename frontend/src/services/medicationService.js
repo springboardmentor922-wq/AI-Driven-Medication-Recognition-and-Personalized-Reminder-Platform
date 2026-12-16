@@ -86,6 +86,31 @@ export const deactivateMedicationSchedule = async (
 
   return response.data;
 };
+// ==========================================
+// MILESTONE 2: MEDICATION RECURRENCE
+// ==========================================
+
+// Get recurrence settings for a medication
+export const getMedicationRecurrence = async (medicationId) => {
+  const response = await api.get(
+    `/medications/${medicationId}/recurrence`
+  );
+
+  return response.data;
+};
+
+// Create or update recurrence settings
+export const saveMedicationRecurrence = async (
+  medicationId,
+  recurrenceData
+) => {
+  const response = await api.post(
+    `/medications/${medicationId}/recurrence`,
+    recurrenceData
+  );
+
+  return response.data;
+};
 
 
 // ==========================================
@@ -106,13 +131,13 @@ export const generateDoses = async (targetDate) => {
 };
 
 // Get doses for a selected date
-export const getDoses = async (targetDate) => {
-  const response = await api.get(
-    "/medications/doses",
-    {
-      params: { target_date: targetDate },
-    }
-  );
+export const getDoses = async (targetDate = null, period = null) => {
+  const response = await api.get("/medications/doses", {
+    params: {
+      ...(targetDate ? { target_date: targetDate } : {}),
+      ...(period ? { period } : {}),
+    },
+  });
 
   return response.data;
 };

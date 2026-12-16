@@ -13,6 +13,8 @@ import {
   Sunrise,
   Sun,
   Moon,
+  CalendarDays,
+  Repeat,
 } from "lucide-react";
 
 import DashboardLayout from "../components/DashboardLayout";
@@ -26,7 +28,31 @@ import {
   getMedicationSchedules,
   updateMedicationSchedule,
   deactivateMedicationSchedule,
+  getMedicationRecurrence,
+  saveMedicationRecurrence,
 } from "../services/medicationService";
+
+// ==========================================
+// CONSTANTS
+// ==========================================
+
+const WEEKDAYS = [
+  { label: "Monday", short: "Mon", value: 0 },
+  { label: "Tuesday", short: "Tue", value: 1 },
+  { label: "Wednesday", short: "Wed", value: 2 },
+  { label: "Thursday", short: "Thu", value: 3 },
+  { label: "Friday", short: "Fri", value: 4 },
+  { label: "Saturday", short: "Sat", value: 5 },
+  { label: "Sunday", short: "Sun", value: 6 },
+];
+
+const DEFAULT_RECURRENCE = {
+  recurrence_type: "daily",
+  interval_value: "1",
+  interval_unit: "days",
+  weekdays: [],
+  day_of_month: "1",
+};
 
 // ==========================================
 // FORMAT TIME: 24-HOUR TO 12-HOUR
@@ -81,12 +107,21 @@ const getPeriodIcon = (period) => {
   }
 };
 
+// ==========================================
+// MEDICATION MANAGEMENT
+// ==========================================
+
 function MedicationManagement() {
   const [medications, setMedications] = useState([]);
   const [schedules, setSchedules] = useState({});
   const [scheduleInputs, setScheduleInputs] = useState({});
   const [editingSchedule, setEditingSchedule] = useState(null);
   const [scheduleMessages, setScheduleMessages] = useState({});
+
+  // Recurrence settings
+  const [recurrenceInputs, setRecurrenceInputs] = useState({});
+  const [recurrenceMessages, setRecurrenceMessages] = useState({});
+  const [savingRecurrence, setSavingRecurrence] = useState({});
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -103,30 +138,6 @@ function MedicationManagement() {
   };
 
   const [formData, setFormData] = useState(initialForm);
-
-  // ==========================================
-  // LOAD MEDICATIONS
-  // ==========================================
-
-  const loadMedications = async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const data = await getMedications();
-      setMedications(data);
-
-      await Promise.all(
-        data.map((medication) => loadSchedules(medication.id))
-      );
-    } catch (err) {
-      setError(
-        err.response?.data?.detail || "Failed to load medications."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // ==========================================
   // LOAD SCHEDULES
@@ -152,6 +163,81 @@ function MedicationManagement() {
     }
   };
 
+  // ==========================================
+  // LOAD MEDICATION RECURRENCE
+  // ==========================================
+
+  const loadMedicationRecurrence = async (medicationId) => {
+    try {
+      const data = await getMedicationRecurrence(medicationId);
+
+      setRecurrenceInputs((previous) => ({
+        ...previous,
+        [medicationId]: {
+          recurrence_type: data.recurrence_type,
+          interval_value: String(data.interval_value ?? 1),
+          interval_unit: data.interval_unit || "days",
+          weekdays: data.weekdays || [],
+          day_of_month: String(data.day_of_month ?? 1),
+        },
+      }));
+
+      setRecurrenceMessages((previous) => ({
+        ...previous,
+        [medicationId]: {},
+      }));
+    } catch (err) {
+      if (err.response?.status === 404) {
+        setRecurrenceInputs((previous) => ({
+          ...previous,
+          [medicationId]: { ...DEFAULT_RECURRENCE },
+        }));
+        return;
+      }
+
+      setRecurrenceInputs((previous) => ({
+        ...previous,
+        [medicationId]: { ...DEFAULT_RECURRENCE },
+      }));
+
+      setRecurrenceMessages((previous) => ({
+        ...previous,
+        [medicationId]: {
+          error:
+            err.response?.data?.detail ||
+            "Failed to load recurrence settings.",
+        },
+      }));
+    }
+  };
+
+  // ==========================================
+  // LOAD MEDICATIONS
+  // ==========================================
+
+  const loadMedications = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const data = await getMedications();
+      setMedications(data);
+
+      await Promise.all(
+        data.flatMap((medication) => [
+          loadSchedules(medication.id),
+          loadMedicationRecurrence(medication.id),
+        ])
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.detail || "Failed to load medications."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     loadMedications();
   }, []);
@@ -161,10 +247,10 @@ function MedicationManagement() {
   // ==========================================
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
+    setFormData((previous) => ({
+      ...previous,
       [e.target.name]: e.target.value,
-    });
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -441,6 +527,168 @@ function MedicationManagement() {
   };
 
   // ==========================================
+  // RECURRENCE INPUT HANDLERS
+  // ==========================================
+
+  const handleRecurrenceChange = (medicationId, field, value) => {
+    setRecurrenceInputs((previous) => ({
+      ...previous,
+      [medicationId]: {
+        ...(previous[medicationId] || DEFAULT_RECURRENCE),
+        [field]: value,
+      },
+    }));
+
+    setRecurrenceMessages((previous) => ({
+      ...previous,
+      [medicationId]: {},
+    }));
+  };
+
+  const handleWeekdayToggle = (medicationId, weekday) => {
+    const current =
+      recurrenceInputs[medicationId] || DEFAULT_RECURRENCE;
+
+    const selected = current.weekdays || [];
+
+    const updated = selected.includes(weekday)
+      ? selected.filter((day) => day !== weekday)
+      : [...selected, weekday].sort((a, b) => a - b);
+
+    handleRecurrenceChange(
+      medicationId,
+      "weekdays",
+      updated
+    );
+  };
+
+  // ==========================================
+  // SAVE RECURRENCE SETTINGS
+  // ==========================================
+
+  const handleSaveRecurrence = async (medicationId) => {
+    const input =
+      recurrenceInputs[medicationId] || DEFAULT_RECURRENCE;
+
+    const recurrenceType = input.recurrence_type;
+    const intervalValue = Number(input.interval_value);
+
+    if (
+      !Number.isInteger(intervalValue) ||
+      intervalValue < 1 ||
+      intervalValue > 365
+    ) {
+      setRecurrenceMessages((previous) => ({
+        ...previous,
+        [medicationId]: {
+          error: "Interval must be between 1 and 365.",
+        },
+      }));
+      return;
+    }
+
+    const payload = {
+      recurrence_type: recurrenceType,
+      interval_value: intervalValue,
+      interval_unit: null,
+      weekdays: null,
+      day_of_month: null,
+    };
+
+    if (recurrenceType === "daily") {
+      payload.interval_value = 1;
+      payload.interval_unit = "days";
+    }
+
+    if (recurrenceType === "interval") {
+      payload.interval_unit = input.interval_unit;
+    }
+
+    if (recurrenceType === "weekly") {
+      if (!input.weekdays || input.weekdays.length === 0) {
+        setRecurrenceMessages((previous) => ({
+          ...previous,
+          [medicationId]: {
+            error: "Please select at least one weekday.",
+          },
+        }));
+        return;
+      }
+
+      payload.interval_unit = "weeks";
+      payload.weekdays = [...input.weekdays].sort(
+        (a, b) => a - b
+      );
+    }
+
+    if (recurrenceType === "monthly") {
+      const day = Number(input.day_of_month);
+
+      if (!Number.isInteger(day) || day < 1 || day > 31) {
+        setRecurrenceMessages((previous) => ({
+          ...previous,
+          [medicationId]: {
+            error: "Select a valid day between 1 and 31.",
+          },
+        }));
+        return;
+      }
+
+      payload.interval_unit = "months";
+      payload.day_of_month = day;
+    }
+
+    try {
+      setSavingRecurrence((previous) => ({
+        ...previous,
+        [medicationId]: true,
+      }));
+
+      setRecurrenceMessages((previous) => ({
+        ...previous,
+        [medicationId]: {},
+      }));
+
+      const saved = await saveMedicationRecurrence(
+        medicationId,
+        payload
+      );
+
+      setRecurrenceInputs((previous) => ({
+        ...previous,
+        [medicationId]: {
+          recurrence_type: saved.recurrence_type,
+          interval_value: String(saved.interval_value),
+          interval_unit: saved.interval_unit || "days",
+          weekdays: saved.weekdays || [],
+          day_of_month: String(saved.day_of_month ?? 1),
+        },
+      }));
+
+      setRecurrenceMessages((previous) => ({
+        ...previous,
+        [medicationId]: {
+          success: "Recurrence settings saved successfully.",
+        },
+      }));
+    } catch (err) {
+      setRecurrenceMessages((previous) => ({
+        ...previous,
+        [medicationId]: {
+          error:
+            err.response?.data?.detail ||
+            "Failed to save recurrence settings.",
+        },
+      }));
+    } finally {
+      setSavingRecurrence((previous) => ({
+        ...previous,
+        [medicationId]: false,
+      }));
+    }
+  };
+
+  // ==========================================
   // RENDER
   // ==========================================
 
@@ -641,6 +889,13 @@ function MedicationManagement() {
                 const medicationSchedules =
                   schedules[medication.id] || [];
 
+                const recurrence =
+                  recurrenceInputs[medication.id] ||
+                  DEFAULT_RECURRENCE;
+
+                const isSavingRecurrence =
+                  savingRecurrence[medication.id] || false;
+
                 const isEditingThisSchedule =
                   editingSchedule?.medicationId === medication.id;
 
@@ -796,6 +1051,238 @@ function MedicationManagement() {
                           </p>
                         </div>
                       )}
+
+                      {/* RECURRENCE SETTINGS */}
+
+                      <div className="recurrence-settings">
+                        <div className="recurrence-heading">
+                          <div className="section-icon">
+                            <Repeat size={18} />
+                          </div>
+
+                          <div>
+                            <h4>Repeat Schedule</h4>
+                            <p>
+                              Choose which days this medicine should be scheduled.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="form-field">
+                          <label>
+                            Recurrence Type
+                          </label>
+
+                          <select
+                            value={recurrence.recurrence_type}
+                            onChange={(e) =>
+                              handleRecurrenceChange(
+                                medication.id,
+                                "recurrence_type",
+                                e.target.value
+                              )
+                            }
+                          >
+                            <option value="daily">Every day</option>
+                            <option value="weekly">Selected weekdays</option>
+                            <option value="monthly">Monthly</option>
+                            <option value="interval">Custom interval</option>
+                          </select>
+                        </div>
+
+                        {/* WEEKLY OPTIONS */}
+
+                        {recurrence.recurrence_type === "weekly" && (
+                          <>
+                            <div className="form-field">
+                              <label>
+                                Repeat every (weeks)
+                              </label>
+
+                              <input
+                                type="number"
+                                min="1"
+                                max="365"
+                                value={recurrence.interval_value}
+                                onChange={(e) =>
+                                  handleRecurrenceChange(
+                                    medication.id,
+                                    "interval_value",
+                                    e.target.value
+                                  )
+                                }
+                              />
+                            </div>
+
+                            <div className="form-field">
+                              <label>Select weekdays *</label>
+
+                              <div className="weekday-options">
+                                {WEEKDAYS.map((day) => {
+                                  const selected =
+                                    recurrence.weekdays?.includes(day.value);
+
+                                  return (
+                                    <button
+                                      key={day.value}
+                                      type="button"
+                                      className={`weekday-option ${
+                                        selected ? "selected" : ""
+                                      }`}
+                                      aria-pressed={Boolean(selected)}
+                                      onClick={() =>
+                                        handleWeekdayToggle(
+                                          medication.id,
+                                          day.value
+                                        )
+                                      }
+                                    >
+                                      {day.short}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </>
+                        )}
+
+                        {/* MONTHLY OPTIONS */}
+
+                        {recurrence.recurrence_type === "monthly" && (
+                          <>
+                            <div className="form-field">
+                              <label>
+                                Repeat every (months)
+                              </label>
+
+                              <input
+                                type="number"
+                                min="1"
+                                max="365"
+                                value={recurrence.interval_value}
+                                onChange={(e) =>
+                                  handleRecurrenceChange(
+                                    medication.id,
+                                    "interval_value",
+                                    e.target.value
+                                  )
+                                }
+                              />
+                            </div>
+
+                            <div className="form-field">
+                              <label>
+                                Day of the month
+                              </label>
+
+                              <input
+                                type="number"
+                                min="1"
+                                max="31"
+                                value={recurrence.day_of_month}
+                                onChange={(e) =>
+                                  handleRecurrenceChange(
+                                    medication.id,
+                                    "day_of_month",
+                                    e.target.value
+                                  )
+                                }
+                              />
+
+                              <small>
+                                If a month has fewer days, the last day of that
+                                month will be used.
+                              </small>
+                            </div>
+                          </>
+                        )}
+
+                        {/* CUSTOM INTERVAL OPTIONS */}
+
+                        {recurrence.recurrence_type === "interval" && (
+                          <>
+                            <div className="form-field">
+                              <label>
+                                Repeat after
+                              </label>
+
+                              <input
+                                type="number"
+                                min="1"
+                                max="365"
+                                value={recurrence.interval_value}
+                                onChange={(e) =>
+                                  handleRecurrenceChange(
+                                    medication.id,
+                                    "interval_value",
+                                    e.target.value
+                                  )
+                                }
+                              />
+                            </div>
+
+                            <div className="form-field">
+                              <label>
+                                Interval Unit
+                              </label>
+
+                              <select
+                                value={recurrence.interval_unit}
+                                onChange={(e) =>
+                                  handleRecurrenceChange(
+                                    medication.id,
+                                    "interval_unit",
+                                    e.target.value
+                                  )
+                                }
+                              >
+                                <option value="days">Days</option>
+                                <option value="weeks">Weeks</option>
+                                <option value="months">Months</option>
+                              </select>
+                            </div>
+                          </>
+                        )}
+
+                        {recurrence.recurrence_type === "daily" && (
+                          <p className="recurrence-description">
+                            This medicine will be scheduled every day within
+                            its prescribed start and end dates.
+                          </p>
+                        )}
+
+                        <div className="recurrence-save-actions">
+                          <button
+                            type="button"
+                            className="primary-button"
+                            disabled={isSavingRecurrence}
+                            onClick={() =>
+                              handleSaveRecurrence(medication.id)
+                            }
+                          >
+                            {isSavingRecurrence ? (
+                              "Saving..."
+                            ) : (
+                              <>
+                                <Save size={15} />
+                                Save Recurrence
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        {recurrenceMessages[medication.id]?.error && (
+                          <div className="feedback-message error-message">
+                            {recurrenceMessages[medication.id].error}
+                          </div>
+                        )}
+
+                        {recurrenceMessages[medication.id]?.success && (
+                          <div className="feedback-message success-message">
+                            {recurrenceMessages[medication.id].success}
+                          </div>
+                        )}
+                      </div>
 
                       {/* ADD / EDIT TIME FORM */}
 

@@ -5,6 +5,7 @@ import {
   Pill,
   UserRound,
   Users,
+  ClipboardList,
   ShieldCheck,
   ArrowUpRight,
   Bell,
@@ -162,12 +163,12 @@ function PatientDashboard() {
       upcoming: true,
     },
     {
-      title: "Account Information",
-      description: "Review your registered account details.",
-      icon: ShieldCheck,
-      color: "orange",
+      title: "Medication History",
+      description: "Review your medication doses and adherence history.",
+      icon: ClipboardList,
+      color: "blue",
       upcoming: true,
-    },
+   },
   ];
 
   // Listen for Firebase foreground messages.

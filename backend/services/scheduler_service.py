@@ -109,24 +109,27 @@ def send_due_medication_reminders():
             event_type = None
             event_time = None
 
-            # A snoozed reminder takes priority over the original reminder.
-            if dose.snoozed_until is not None:
+             # Never send a reminder before its original scheduled time.
+            if now < dose.scheduled_datetime:
+                skipped_count += 1
+                continue
 
+            # Send a snoozed reminder only when its snooze time
+            # is later than the original scheduled time.
+            if (
+                dose.snoozed_until is not None
+                and dose.snoozed_until > dose.scheduled_datetime
+            ):
                 if now >= dose.snoozed_until:
                     event_type = "snoozed"
                     event_time = dose.snoozed_until
                 else:
-                    # Wait until the snooze period expires.
                     skipped_count += 1
                     continue
 
-            elif now >= dose.scheduled_datetime:
+            else:
                 event_type = "scheduled"
                 event_time = dose.scheduled_datetime
-
-            else:
-                skipped_count += 1
-                continue
 
             # Check whether this exact notification was already delivered.
             existing_log = (
@@ -231,24 +234,53 @@ def send_due_medication_reminders():
 # ==========================================================
 
 
+
 def detect_missed_doses():
     db = SessionLocal()
 
     try:
         now = datetime.now(TIMEZONE).replace(tzinfo=None)
 
+        # Step 1: Find pending doses linked to active schedules
+        # and their corresponding medications.
         pending_doses = (
-            db.query(MedicationDose)
-            .filter(MedicationDose.status == DoseStatus.PENDING)
+            db.query(MedicationDose, Medication, MedicationSchedule)
+            .join(
+                Medication,
+                MedicationDose.medication_id == Medication.id
+            )
+            .join(
+                MedicationSchedule,
+                MedicationDose.schedule_id == MedicationSchedule.id
+            )
+            .filter(
+                MedicationDose.status == DoseStatus.PENDING,
+                MedicationSchedule.is_active.is_(True),
+                MedicationDose.patient_id == Medication.patient_id,
+                MedicationSchedule.medication_id == Medication.id
+            )
             .all()
         )
 
-        newly_missed_doses = []
+        newly_missed_count = 0
 
-        # Step 1: Identify and mark overdue doses.
-        for dose in pending_doses:
+        # Step 2: Mark eligible overdue doses as missed.
+        for dose, medication, schedule in pending_doses:
+            scheduled_date = dose.scheduled_datetime.date()
+
+            # Ignore doses outside the medication's prescribed dates.
+            if scheduled_date < medication.start_date:
+                continue
+
+            if (
+                medication.end_date is not None
+                and scheduled_date > medication.end_date
+            ):
+                continue
+
             reference_time = dose.scheduled_datetime
 
+            # A snooze extends the missed-dose deadline.
             if (
                 dose.snoozed_until is not None
                 and dose.snoozed_until > reference_time
@@ -262,21 +294,53 @@ def detect_missed_doses():
 
             if now >= missed_deadline:
                 dose.status = DoseStatus.MISSED
-                newly_missed_doses.append(dose)
+                newly_missed_count += 1
 
-        # Save missed statuses before sending notifications.
-        if newly_missed_doses:
+        # Save status changes before attempting push delivery.
+        if newly_missed_count:
             db.commit()
         else:
             db.rollback()
 
-        # Step 2: Send one missed-dose notification per dose.
+        # Step 3: Find missed doses without a successful
+        # missed-notification log. This allows failed pushes
+        # to be retried on the next scheduler run.
+        missed_doses = (
+            db.query(MedicationDose, Medication)
+            .join(
+                Medication,
+                MedicationDose.medication_id == Medication.id
+            )
+            .join(
+                MedicationSchedule,
+                MedicationDose.schedule_id == MedicationSchedule.id
+            )
+            .filter(
+                MedicationDose.status == DoseStatus.MISSED,
+                MedicationSchedule.is_active.is_(True),
+                MedicationDose.patient_id == Medication.patient_id,
+                MedicationSchedule.medication_id == Medication.id,
+                Medication.start_date <= now.date()
+            )
+            .all()
+        )
         sent_count = 0
         skipped_count = 0
         failed_count = 0
-
-        for dose in newly_missed_doses:
+        for dose, medication in missed_doses:
             try:
+                scheduled_date = dose.scheduled_datetime.date()
+
+                if (
+                    scheduled_date < medication.start_date
+                    or (
+                        medication.end_date is not None
+                        and scheduled_date > medication.end_date
+                    )
+                ):
+                    skipped_count += 1
+                    continue
+
                 existing_log = (
                     db.query(DoseNotificationLog)
                     .filter(
@@ -290,20 +354,6 @@ def detect_missed_doses():
 
                 if existing_log:
                     skipped_count += 1
-                    continue
-
-                medication = (
-                    db.query(Medication)
-                    .filter(Medication.id == dose.medication_id)
-                    .first()
-                )
-
-                if not medication:
-                    failed_count += 1
-                    print(
-                        f"[PillSync FCM] Medication not found "
-                        f"for missed Dose ID {dose.id}"
-                    )
                     continue
 
                 result = send_push_notification(
@@ -363,7 +413,7 @@ def detect_missed_doses():
 
         print(
             f"[PillSync Scheduler] Missed-dose check completed | "
-            f"Newly marked missed: {len(newly_missed_doses)}"
+            f"Newly marked missed: {newly_missed_count}"
         )
 
         print(
@@ -381,6 +431,7 @@ def detect_missed_doses():
 
     finally:
         db.close()
+
 
 
 # ==========================================================

@@ -11,6 +11,9 @@ import PatientProfile from "./pages/PatientProfile";
 import CaregiverProfile from "./pages/CaregiverProfile";
 import AssignedPatientDetails from "./pages/AssignedPatientDetails";
 import MedicationManagement from "./pages/MedicationManagement";
+import MedicationSchedule from "./pages/MedicationSchedule";
+import MedicationHistory from "./pages/MedicationHistory";
+import Notifications from "./pages/Notifications";
 
 function App() {
   return (
@@ -27,6 +30,18 @@ function App() {
   <Route
     path="/patient/medications"
     element={<MedicationManagement />}
+  />
+  <Route
+    path="/patient/schedule"
+    element={<MedicationSchedule />}
+  />
+  <Route
+  path="/patient/history"
+  element={<MedicationHistory />}
+  />
+  <Route
+  path="/patient/notifications"
+  element={<Notifications />}
   />
 </Route>
 

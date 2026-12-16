@@ -203,6 +203,12 @@ class MedicationDoseResponse(BaseModel):
     medication_id: int
     patient_id: int
     schedule_id: int
+
+    # Medication details for dashboard and dose history
+    medicine_name: Optional[str] = None
+    dosage: Optional[str] = None
+    frequency: Optional[str] = None
+
     scheduled_datetime: datetime
     status: str
     taken_at: Optional[datetime] = None

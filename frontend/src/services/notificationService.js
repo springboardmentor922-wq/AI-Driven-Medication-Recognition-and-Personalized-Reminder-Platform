@@ -108,3 +108,13 @@ export const deactivateDeviceToken = async (deviceToken) => {
     throw error;
   }
 };
+
+
+// Get Firebase device registration status from the backend.
+export const getDeviceTokenStatus = async () => {
+  const response = await api.get(
+    "/notifications/device-token/status"
+  );
+
+  return response.data;
+};

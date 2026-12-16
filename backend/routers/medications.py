@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from datetime import date, datetime, time, timedelta
 from backend.services.dose_service import generate_doses_for_date
 from backend.database import get_db
+from sqlalchemy.exc import SQLAlchemyError
 from backend.models import (
     User,
     Medication,
@@ -256,7 +257,7 @@ def update_medication(
     medication_data: MedicationCreate,
     current_user: User = Depends(require_role(UserRole.PATIENT)),
     db: Session = Depends(get_db)
-):
+)
     medication = get_patient_medication(
         medication_id,
         current_user.id,
@@ -268,7 +269,7 @@ def update_medication(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="End date cannot be earlier than start date."
         )
-
+   # Update medication details
     medication.medicine_name = medication_data.medicine_name
     medication.dosage = medication_data.dosage
     medication.frequency = medication_data.frequency
@@ -276,11 +277,22 @@ def update_medication(
     medication.end_date = medication_data.end_date
     medication.instructions = medication_data.instructions
 
+    # Synchronize recurrence anchor with the medication start date
+    recurrence = (
+        db.query(MedicationRecurrence)
+        .filter(
+            MedicationRecurrence.medication_id == medication_id
+        )
+        .first()
+    )
+
+    if recurrence:
+        recurrence.anchor_date = medication_data.start_date
+
     db.commit()
     db.refresh(medication)
 
     return medication
-
 
 @router.delete(
     "/{medication_id}",
@@ -321,19 +333,44 @@ def delete_medication(
                     "deleted. Preserve its records and deactivate its schedules."
                 )
             )
+    # No dose history exists, so related records can safely be removed.
 
-    # No dose history exists, so schedules can safely be removed.
+    recurrence = (
+        db.query(MedicationRecurrence)
+        .filter(
+            MedicationRecurrence.medication_id == medication_id
+        )
+        .first()
+    )
+
+    if recurrence:
+        db.delete(recurrence)
+
+    # Delete recurrence before deleting the medication.
+    db.flush()
+
     for schedule in schedules:
         db.delete(schedule)
 
-    db.delete(medication)
-    db.commit()
+    # Delete schedules before deleting the medication.
+    db.flush()
+
+    try:
+        db.delete(medication)
+        db.commit()
+
+    except SQLAlchemyError as e:
+        db.rollback()
+        print("MEDICATION DELETE ERROR:", repr(e))
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.orig) if hasattr(e, "orig") else str(e)
+        )
 
     return {
         "message": "Medication deleted successfully."
     }
-
-
 @router.get(
     "/patient/{patient_id}",
     response_model=list[MedicationResponse]
@@ -497,8 +534,6 @@ def update_medication_schedule(
         )
 
     schedule.scheduled_time = schedule_data.scheduled_time
-    schedule.is_active = True
-
     db.commit()
     db.refresh(schedule)
 
@@ -536,10 +571,24 @@ def deactivate_medication_schedule(
             detail="Medication schedule not found."
         )
 
+        # Deactivate this medication schedule.
     schedule.is_active = False
 
-    db.commit()
+    # Cancel all pending doses linked to this schedule.
+    pending_doses = (
+        db.query(MedicationDose)
+        .filter(
+            MedicationDose.schedule_id == schedule_id,
+            MedicationDose.status == DoseStatus.PENDING
+        )
+        .all()
+    )
 
+    for dose in pending_doses:
+        dose.status = DoseStatus.CANCELLED
+        dose.snoozed_until = None
+
+    db.commit()
     return {
         "message": "Medication schedule deactivated successfully."
     }
@@ -594,8 +643,16 @@ def get_patient_doses(
     - period=monthly: complete calendar month
     """
 
-    query = db.query(MedicationDose).filter(
-        MedicationDose.patient_id == current_user.id
+    query = (
+        db.query(MedicationDose, Medication)
+        .join(
+            Medication,
+            MedicationDose.medication_id == Medication.id
+        )
+        .filter(
+            MedicationDose.patient_id == current_user.id,
+            Medication.patient_id == current_user.id
+        )
     )
 
     if period is not None:
@@ -650,11 +707,22 @@ def get_patient_doses(
             )
         )
 
-    doses = (
+    results = (
         query
         .order_by(MedicationDose.scheduled_datetime.asc())
         .all()
     )
+
+    doses = []
+
+    for dose, medication in results:
+        dose_data = MedicationDoseResponse.model_validate(dose)
+
+        dose_data.medicine_name = medication.medicine_name
+        dose_data.dosage = medication.dosage
+        dose_data.frequency = medication.frequency
+
+        doses.append(dose_data)
 
     return doses
 
@@ -711,6 +779,13 @@ def update_dose_action(
         dose.snoozed_until = None
 
     elif action_data.action == "snooze":
+        # Do not allow snoozing before the scheduled dose time.
+        if datetime.now() < dose.scheduled_datetime:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You can only snooze a dose after its scheduled time."
+            )
+
         if not action_data.snooze_minutes:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -718,11 +793,28 @@ def update_dose_action(
             )
 
         dose.snoozed_until = (
-            datetime.now() +
-            timedelta(minutes=action_data.snooze_minutes)
+            datetime.now()
+            + timedelta(minutes=action_data.snooze_minutes)
         )
 
     db.commit()
     db.refresh(dose)
 
-    return dose
+
+    medication = (
+        db.query(Medication)
+        .filter(
+            Medication.id == dose.medication_id,
+            Medication.patient_id == current_user.id
+        )
+        .first()
+    )
+
+    dose_data = MedicationDoseResponse.model_validate(dose)
+
+    if medication:
+        dose_data.medicine_name = medication.medicine_name
+        dose_data.dosage = medication.dosage
+        dose_data.frequency = medication.frequency
+
+    return dose_data

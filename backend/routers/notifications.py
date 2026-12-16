@@ -54,6 +54,22 @@ def register_device_token(
             detail="Unable to register device token."
         )
 
+@router.get("/device-token/status")
+def get_device_token_status(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    active_devices = db.query(FCMDeviceToken).filter(
+        FCMDeviceToken.user_id == current_user.id,
+        FCMDeviceToken.is_active == True
+    ).count()
+
+    return {
+        "registered": active_devices > 0,
+        "active_devices": active_devices
+    }
+
+
 
 @router.delete("/device-token")
 def deactivate_device_token(

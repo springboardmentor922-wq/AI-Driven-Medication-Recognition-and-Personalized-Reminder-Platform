@@ -237,6 +237,7 @@ class DoseStatus(str, enum.Enum):
     PENDING = "pending"
     TAKEN = "taken"
     MISSED = "missed"
+    CANCELLED = "cancelled"
 
 
 class MedicationDose(Base):
