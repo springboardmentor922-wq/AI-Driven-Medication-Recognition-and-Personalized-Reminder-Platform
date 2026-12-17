@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: pillsync-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pillsync
+      POSTGRES_PASSWORD: pillsync_dev_password
+      POSTGRES_DB: pillsync
+    ports:
+      - "5432:5432"
+    volumes:
+      - pillsync_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pillsync -d pillsync"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: pillsync-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://pillsync:pillsync_dev_password@db:5432/pillsync
+      SECRET_KEY: pillsync-production-change-me
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: pillsync-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  pillsync_pgdata:
