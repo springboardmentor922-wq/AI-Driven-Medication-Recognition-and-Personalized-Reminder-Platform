@@ -579,6 +579,35 @@ def parse_medication_suggestions(extracted_text: str) -> dict[str, Any]:
         "review_required": True,
     }
 
+def _has_confident_consensus(results) -> bool:
+    if len(results) < 2:
+        return False
+
+    first, second = results[-2:]
+
+    for item in (first, second):
+        if item["word_count"] < 30:
+            return False
+        confidence = item["average_confidence"]
+        if confidence is None or confidence < 85:
+            return False
+
+    import re
+
+    first_tokens = set(re.findall(
+        "[a-z0-9]+", first["extracted_text"].lower()
+    ))
+    second_tokens = set(re.findall(
+        "[a-z0-9]+", second["extracted_text"].lower()
+    ))
+
+    union = first_tokens | second_tokens
+    if not union:
+        return False
+
+    return len(first_tokens & second_tokens) / len(union) >= 0.85
+
+
 def recognize_medication_image(image_bytes: bytes) -> dict[str, Any]:
     if not image_bytes:
         raise InvalidMedicationImage(
@@ -598,7 +627,7 @@ def recognize_medication_image(image_bytes: bytes) -> dict[str, Any]:
         results = []
         attempted = 0
 
-        for method, candidate_image, page_mode in candidates:
+        for candidate_index, (method, candidate_image, page_mode) in enumerate(candidates):
             remaining = deadline - time.monotonic()
 
             if remaining <= 0:
@@ -630,6 +659,9 @@ def recognize_medication_image(image_bytes: bytes) -> dict[str, Any]:
                 result["method"] = method
                 result["page_mode"] = page_mode
                 results.append(result)
+
+            if candidate_index == 1 and _has_confident_consensus(results):
+                break
 
         if not results:
             if time.monotonic() >= deadline:
