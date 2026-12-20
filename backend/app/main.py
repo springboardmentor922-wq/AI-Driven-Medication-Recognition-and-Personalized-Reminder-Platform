@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 from typing import Optional
 
 from pydantic import BaseModel
@@ -7,9 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Column, Integer, String, inspect, text
 from sqlalchemy.orm import Session
 
-from . import models, schemas, auth
+from . import models, schemas, auth, reminders
 from .database import engine, get_db
-from .email_endpoint import router as email_router
 import io
 import os
 import re
@@ -17,52 +16,104 @@ import spacy
 from PIL import Image, ImageOps, ImageEnhance
 from fastapi import UploadFile, File
 import pytesseract
+
 pytesseract.pytesseract.tesseract_cmd = (
     r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 )
 
-# ---------------------------------------------------------------------------
-# Database setup
-# ---------------------------------------------------------------------------
-# New medicine columns used by the course / frequency / daily-status features.
-#   durationDays : length of the course in days (None = ongoing / long-term)
-#   startDate    : "YYYY-MM-DD" the course started
-#   frequency    : "daily", "alternate" or "days:0,3,5" (0 = Sunday)
-#   statusDate   : the day the current Taken/Missed status was set (resets daily)
-# If models.py already defines them, nothing happens. Otherwise they are added to
-# the model here, and added to an existing pillsync.db automatically below.
-# (Tip: you can also copy these 4 columns into models.py and delete this block.)
 NEW_MED_COLUMNS = {
     "durationDays": (Column(Integer, nullable=True), "INTEGER"),
     "startDate": (Column(String, nullable=True), "VARCHAR"),
     "frequency": (Column(String, default="daily"), "VARCHAR"),
     "statusDate": (Column(String, nullable=True), "VARCHAR"),
+    "tablets_per_dose": (Column(Integer, nullable=False, server_default="1"), "INTEGER"),
 }
 for _name, (_column, _sql_type) in NEW_MED_COLUMNS.items():
     if not hasattr(models.Medication, _name):
         setattr(models.Medication, _name, _column)
 
-# Automatically creates the tables inside pillsync.db
 models.Base.metadata.create_all(bind=engine)
+
+with engine.begin() as connection:
+    connection.execute(text("""
+        ALTER TABLE medications
+        ADD COLUMN IF NOT EXISTS tablets_per_dose
+        INTEGER NOT NULL DEFAULT 1
+    """))
+
+    connection.execute(text("""
+        ALTER TABLE dose_history
+        ADD COLUMN IF NOT EXISTS schedule_id
+        INTEGER REFERENCES medication_schedules(id)
+    """))
+
+    connection.execute(text("""
+        INSERT INTO medication_schedules
+            (medication_id, "timeSlot", "scheduledTime", tablets_per_dose)
+        SELECT
+            m.id,
+            m."timeSlot",
+            m."scheduledTime",
+            COALESCE(m.tablets_per_dose, 1)
+        FROM medications m
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM medication_schedules s
+            WHERE s.medication_id = m.id
+        )
+    """))
+
+    connection.execute(text("""
+        UPDATE dose_history dh
+        SET schedule_id = ms.id
+        FROM medication_schedules ms
+        WHERE dh.medication_id = ms.medication_id
+          AND dh.schedule_id IS NULL
+    """))
+
+inspector = inspect(engine)
+patient_columns = [
+    column["name"]
+    for column in inspector.get_columns("patient_profiles")
+]
+
+with engine.begin() as connection:
+    if "date_of_birth" not in patient_columns:
+        connection.execute(
+            text("ALTER TABLE patient_profiles ADD COLUMN date_of_birth DATE")
+        )
+
+    if "contact_number" not in patient_columns:
+        connection.execute(
+            text("ALTER TABLE patient_profiles ADD COLUMN contact_number VARCHAR")
+        )
 
 
 def add_missing_medication_columns():
-    """create_all() never alters existing tables, so add any missing columns ourselves."""
     table = models.Medication.__tablename__
     existing = {col["name"] for col in inspect(engine).get_columns(table)}
     with engine.begin() as conn:
         for name, (_column, sql_type) in NEW_MED_COLUMNS.items():
             if name not in existing:
-                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
+                conn.execute(text(f'ALTER TABLE {table} ADD COLUMN "{name}" {sql_type}'))
 
 
 add_missing_medication_columns()
-
 app = FastAPI(title="PillSync: Intelligent Medicine Reminder API")
-app.include_router(email_router)
+
+reminders.add_cascades(engine)
 
 
-# Allows our React frontend (port 5173) to communicate with this backend
+@app.on_event("startup")
+def start_reminders():
+    reminders.start_scheduler(engine)
+
+
+@app.on_event("shutdown")
+def stop_reminders():
+    reminders.stop_scheduler()
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -71,10 +122,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Email reminders: POST /notifications/email
-app.include_router(email_router)
+app.include_router(reminders.router)
 from .dashboard_routes import router as dashboard_router
 app.include_router(dashboard_router)
+
 
 # ---------------------------------------------------------------------------
 # Request models
@@ -84,22 +135,61 @@ class UserUpdate(BaseModel):
     role: str
 
 
+class MedicationScheduleInput(BaseModel):
+    id: Optional[int] = None
+    timeSlot: str
+    scheduledTime: str
+    tablets_per_dose: int = 1
+
+
 class MedicationCreate(BaseModel):
     user_id: int
     name: str
     dosage: str
     category: str = "General"
-    timeSlot: str
-    scheduledTime: str
+
+    timeSlot: Optional[str] = None
+    scheduledTime: Optional[str] = None
+    schedules: Optional[list[MedicationScheduleInput]] = None
+
     instructions: str = "As prescribed"
     stock: int = 30
-    durationDays: Optional[int] = None  # None = ongoing / long-term medicine
-    startDate: Optional[str] = None     # "YYYY-MM-DD"
-    frequency: str = "daily"            # "daily", "alternate" or "days:0,3,5"
+    tablets_per_dose: int = 1
+    durationDays: Optional[int] = None
+    startDate: Optional[str] = None
+    frequency: str = "daily"
 
 
 class DoseStatusUpdate(BaseModel):
     status: str  # "Taken", "Missed", or "Pending"
+    schedule_id: Optional[int] = None
+
+
+def _normalize_schedules(med: MedicationCreate) -> list[MedicationScheduleInput]:
+    if med.schedules:
+        cleaned = []
+        for s in med.schedules:
+            tabs = max(1, int(s.tablets_per_dose or 1))
+            cleaned.append(
+                MedicationScheduleInput(
+                    id=s.id,
+                    timeSlot=s.timeSlot,
+                    scheduledTime=s.scheduledTime,
+                    tablets_per_dose=tabs,
+                )
+            )
+        return cleaned
+
+    fallback_slot = med.timeSlot or "Morning"
+    fallback_time = med.scheduledTime or "08:00 AM"
+    fallback_tabs = max(1, int(med.tablets_per_dose or 1))
+    return [
+        MedicationScheduleInput(
+            timeSlot=fallback_slot,
+            scheduledTime=fallback_time,
+            tablets_per_dose=fallback_tabs,
+        )
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -110,15 +200,23 @@ def read_root():
     return {"message": "PillSync Backend is running!"}
 
 
-# 1. Register a New User (Patient, Caregiver, or Admin)
 @app.post("/register", response_model=schemas.UserResponse, status_code=status.HTTP_201_CREATED)
 def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
-    if user.role not in ["patient", "caregiver", "admin"]:
-        raise HTTPException(status_code=400, detail="Role must be patient, caregiver, or admin")
+    if user.role not in ["patient", "caregiver"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Public registration is only allowed for patients and caregivers"
+        )
 
-    existing_user = db.query(models.User).filter(models.User.email == user.email).first()
+    existing_user = db.query(models.User).filter(
+        models.User.email == user.email
+    ).first()
+
     if existing_user:
-        raise HTTPException(status_code=400, detail="Email already registered")
+        raise HTTPException(
+            status_code=400,
+            detail="Email already registered"
+        )
 
     new_user = models.User(
         full_name=user.full_name,
@@ -126,20 +224,21 @@ def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
         hashed_password=auth.hash_password(user.password),
         role=user.role,
     )
+
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
 
-    # Automatically create an empty health profile if the user is a patient
     if new_user.role == "patient":
-        new_profile = models.PatientProfile(user_id=new_user.id)
-        db.add(new_profile)
+        db.add(models.PatientProfile(user_id=new_user.id))
+        db.commit()
+    elif new_user.role == "caregiver":
+        db.add(models.CaregiverProfile(user_id=new_user.id))
         db.commit()
 
     return new_user
 
 
-# 2. Login & Receive JWT Token
 @app.post("/login", response_model=schemas.Token)
 def login_user(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.email == credentials.email).first()
@@ -157,13 +256,11 @@ def login_user(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
     }
 
 
-# 3. Get Current Logged-in User Info
 @app.get("/users/me", response_model=schemas.UserResponse)
 def get_my_info(current_user: models.User = Depends(auth.get_current_user)):
     return current_user
 
 
-# 4. View & Update Patient Profile
 @app.get("/profile", response_model=schemas.ProfileResponse)
 def get_my_profile(
     current_user: models.User = Depends(auth.require_role(["patient"])),
@@ -181,7 +278,10 @@ def update_my_profile(
     current_user: models.User = Depends(auth.require_role(["patient"])),
     db: Session = Depends(get_db),
 ):
-    profile = db.query(models.PatientProfile).filter(models.PatientProfile.user_id == current_user.id).first()
+    profile = db.query(models.PatientProfile).filter(
+        models.PatientProfile.user_id == current_user.id
+    ).first()
+
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not found")
 
@@ -191,52 +291,44 @@ def update_my_profile(
         profile.medical_conditions = profile_data.medical_conditions
     if profile_data.emergency_contact is not None:
         profile.emergency_contact = profile_data.emergency_contact
+    if profile_data.date_of_birth is not None:
+        profile.date_of_birth = profile_data.date_of_birth
+    if profile_data.contact_number is not None:
+        profile.contact_number = profile_data.contact_number
 
     db.commit()
     db.refresh(profile)
     return profile
-# Link a caregiver to the logged-in patient
+
+
 @app.post("/caregiver/link")
 def link_caregiver(
     link_data: schemas.CaregiverLinkCreate,
     current_user: models.User = Depends(auth.require_role(["patient"])),
     db: Session = Depends(get_db),
 ):
-    # Find caregiver using their email
     caregiver = db.query(models.User).filter(
         models.User.email == link_data.caregiver_email
     ).first()
 
     if not caregiver:
-        raise HTTPException(
-            status_code=404,
-            detail="Caregiver not found"
-        )
+        raise HTTPException(status_code=404, detail="Caregiver not found")
 
     if caregiver.role != "caregiver":
-        raise HTTPException(
-            status_code=400,
-            detail="This user is not registered as a caregiver"
-        )
+        raise HTTPException(status_code=400, detail="This user is not registered as a caregiver")
 
-    # Check whether the link already exists
     existing_link = db.query(models.CaregiverPatient).filter(
         models.CaregiverPatient.caregiver_id == caregiver.id,
         models.CaregiverPatient.patient_id == current_user.id
     ).first()
 
     if existing_link:
-        raise HTTPException(
-            status_code=400,
-            detail="Caregiver is already linked to this patient"
-        )
+        raise HTTPException(status_code=400, detail="Caregiver is already linked to this patient")
 
-    # Create the relationship
     new_link = models.CaregiverPatient(
         caregiver_id=caregiver.id,
         patient_id=current_user.id
     )
-
     db.add(new_link)
     db.commit()
     db.refresh(new_link)
@@ -247,7 +339,43 @@ def link_caregiver(
         "caregiver_name": caregiver.full_name,
         "caregiver_email": caregiver.email
     }
-# Get all patients linked to the logged-in caregiver
+
+
+@app.get("/caregiver/profile", response_model=schemas.CaregiverProfileResponse)
+def get_caregiver_profile(
+    current_user: models.User = Depends(auth.require_role(["caregiver"])),
+    db: Session = Depends(get_db),
+):
+    profile = db.query(models.CaregiverProfile).filter(
+        models.CaregiverProfile.user_id == current_user.id
+    ).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Caregiver profile not found")
+    return profile
+
+
+@app.put("/caregiver/profile", response_model=schemas.CaregiverProfileResponse)
+def update_caregiver_profile(
+    profile_data: schemas.CaregiverProfileUpdate,
+    current_user: models.User = Depends(auth.require_role(["caregiver"])),
+    db: Session = Depends(get_db),
+):
+    profile = db.query(models.CaregiverProfile).filter(
+        models.CaregiverProfile.user_id == current_user.id
+    ).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Caregiver profile not found")
+
+    if profile_data.contact_number is not None:
+        profile.contact_number = profile_data.contact_number
+    if profile_data.details is not None:
+        profile.details = profile_data.details
+
+    db.commit()
+    db.refresh(profile)
+    return profile
+
+
 @app.get("/caregiver/patients")
 def get_linked_patients(
     current_user: models.User = Depends(auth.require_role(["caregiver"])),
@@ -257,72 +385,46 @@ def get_linked_patients(
         models.CaregiverPatient.caregiver_id == current_user.id
     ).all()
 
-    patients = []
-
-    for link in links:
-        patients.append({
-            "id": link.patient.id,
-            "full_name": link.patient.full_name,
-            "email": link.patient.email
-        })
-
     return {
         "success": True,
-        "patients": patients
+        "patients": [
+            {
+                "id": link.patient.id,
+                "full_name": link.patient.full_name,
+                "email": link.patient.email
+            }
+            for link in links
+            if link.patient
+        ]
     }
 
-# Get medication overview for patients linked to the caregiver
+
 @app.get("/caregiver/medications")
 def get_caregiver_medications(
     current_user: models.User = Depends(auth.require_role(["caregiver"])),
     db: Session = Depends(get_db)
 ):
-    # Get patients linked to this caregiver
     links = db.query(models.CaregiverPatient).filter(
         models.CaregiverPatient.caregiver_id == current_user.id
     ).all()
 
     result = []
-
     for link in links:
-        patient = db.query(models.User).filter(
-            models.User.id == link.patient_id
-        ).first()
-
+        patient = db.query(models.User).filter(models.User.id == link.patient_id).first()
         if not patient:
             continue
 
-        medications = db.query(models.Medication).filter(
-            models.Medication.user_id == patient.id
-        ).all()
-
-        medication_list = []
-
-        for med in medications:
-            medication_list.append({
-                "id": med.id,
-                "name": med.name,
-                "dosage": med.dosage,
-                "timeSlot": med.timeSlot,
-                "scheduledTime": med.scheduledTime,
-                "instructions": med.instructions,
-                "stock": med.stock,
-                "status": med.status
-            })
-
+        medications = db.query(models.Medication).filter(models.Medication.user_id == patient.id).all()
+        medication_list = [medication_json(med, db) for med in medications]
         result.append({
             "patient_id": patient.id,
             "patient_name": patient.full_name,
             "medications": medication_list
         })
 
-    return {
-        "success": True,
-        "patients": result
-    }
+    return {"success": True, "patients": result}
 
 
-# Get dose monitoring information for linked patients
 @app.get("/caregiver/doses")
 def get_caregiver_doses(
     current_user: models.User = Depends(auth.require_role(["caregiver"])),
@@ -336,51 +438,36 @@ def get_caregiver_doses(
     ).all()
 
     result = []
-
     for link in links:
-        patient = db.query(models.User).filter(
-            models.User.id == link.patient_id
-        ).first()
-
+        patient = db.query(models.User).filter(models.User.id == link.patient_id).first()
         if not patient:
             continue
 
-        medications = db.query(models.Medication).filter(
-            models.Medication.user_id == patient.id
-        ).all()
-
+        medications = db.query(models.Medication).filter(models.Medication.user_id == patient.id).all()
         doses = []
-
         for med in medications:
-            status = (
-                med.status
-                if med.statusDate == today
-                else "Pending"
-            )
+            for sched in reminders.schedules_for(db, med):
+                hist = reminders.history_for(db, sched.id, date.today())
+                dose_status = hist.status if hist else (med.status if med.statusDate == today else "Pending")
+                if dose_status == "Pending":
+                    try:
+                        scheduled = datetime.strptime(sched.scheduledTime, "%I:%M %p")
+                        current = datetime.strptime(current_time, "%I:%M %p")
+                        if scheduled.time() < current.time():
+                            dose_status = "Missed"
+                    except (ValueError, TypeError):
+                        pass
 
-            # Determine whether a pending dose is overdue
-            if status == "Pending":
-                try:
-                    scheduled = datetime.strptime(
-                        med.scheduledTime, "%I:%M %p"
-                    )
-                    current = datetime.strptime(
-                        current_time, "%I:%M %p"
-                    )
-
-                    if scheduled.time() < current.time():
-                        status = "Missed"
-
-                except (ValueError, TypeError):
-                    pass
-
-            doses.append({
-                "medication_id": med.id,
-                "medicine_name": med.name,
-                "dosage": med.dosage,
-                "scheduled_time": med.scheduledTime,
-                "status": status
-            })
+                doses.append({
+                    "medication_id": med.id,
+                    "schedule_id": sched.id,
+                    "medicine_name": med.name,
+                    "dosage": med.dosage,
+                    "time_slot": sched.timeSlot,
+                    "scheduled_time": sched.scheduledTime,
+                    "tablets_per_dose": sched.tablets_per_dose,
+                    "status": dose_status
+                })
 
         result.append({
             "patient_id": patient.id,
@@ -388,64 +475,37 @@ def get_caregiver_doses(
             "doses": doses
         })
 
-    return {
-        "success": True,
-        "patients": result
-    }
+    return {"success": True, "patients": result}
+
 
 @app.get("/caregiver/dose-history")
 def get_caregiver_dose_history(
     current_user: models.User = Depends(auth.require_role(["caregiver"])),
     db: Session = Depends(get_db)
 ):
-    from datetime import timedelta
-
     today = date.today()
     start_date = today - timedelta(days=6)
 
-    # Get only patients linked to this caregiver
     links = db.query(models.CaregiverPatient).filter(
         models.CaregiverPatient.caregiver_id == current_user.id
     ).all()
 
     result = []
-
     for link in links:
-        patient = db.query(models.User).filter(
-            models.User.id == link.patient_id
-        ).first()
-
+        patient = db.query(models.User).filter(models.User.id == link.patient_id).first()
         if not patient:
             continue
 
-        # Fetch saved dose records for the last 7 days
         records = db.query(models.DoseHistory).filter(
             models.DoseHistory.patient_id == patient.id,
             models.DoseHistory.dose_date >= start_date,
             models.DoseHistory.dose_date <= today
-        ).order_by(
-            models.DoseHistory.dose_date.desc()
-        ).all()
+        ).order_by(models.DoseHistory.dose_date.desc()).all()
 
-        taken = sum(1 for record in records if record.status == "Taken")
-        missed = sum(1 for record in records if record.status == "Missed")
-
+        taken = sum(1 for r in records if r.status == "Taken")
+        missed = sum(1 for r in records if r.status == "Missed")
         total_recorded = taken + missed
-
-        adherence = (
-            round((taken / total_recorded) * 100, 1)
-            if total_recorded > 0
-            else None
-        )
-
-        history = [
-            {
-                "medication_id": record.medication_id,
-                "dose_date": record.dose_date.isoformat(),
-                "status": record.status
-            }
-            for record in records
-        ]
+        adherence = round((taken / total_recorded) * 100, 1) if total_recorded > 0 else None
 
         result.append({
             "patient_id": patient.id,
@@ -455,15 +515,20 @@ def get_caregiver_dose_history(
             "missed": missed,
             "total_recorded": total_recorded,
             "adherence_percentage": adherence,
-            "history": history
+            "history": [
+                {
+                    "medication_id": r.medication_id,
+                    "schedule_id": r.schedule_id,
+                    "dose_date": r.dose_date.isoformat(),
+                    "status": r.status
+                }
+                for r in records
+            ]
         })
 
-    return {
-        "success": True,
-        "patients": result
-    }
+    return {"success": True, "patients": result}
 
-# Get medication stock and refill alerts for linked patients
+
 @app.get("/caregiver/stock-alerts")
 def get_caregiver_stock_alerts(
     current_user: models.User = Depends(auth.require_role(["caregiver"])),
@@ -474,46 +539,30 @@ def get_caregiver_stock_alerts(
     ).all()
 
     result = []
-
     for link in links:
-        patient = db.query(models.User).filter(
-            models.User.id == link.patient_id
-        ).first()
-
+        patient = db.query(models.User).filter(models.User.id == link.patient_id).first()
         if not patient:
             continue
 
-        medications = db.query(models.Medication).filter(
-            models.Medication.user_id == patient.id
-        ).all()
-
+        medications = db.query(models.Medication).filter(models.Medication.user_id == patient.id).all()
         for med in medications:
-            stock = med.stock if med.stock is not None else 0
-
-            if stock <= 3:
-                alert_level = "Critical"
-            elif stock <= 7:
-                alert_level = "Low"
-            else:
+            info = reminders.prediction_for(db, med)
+            if not info["refill_needed"]:
                 continue
-
+            alert_level = "Critical" if info["alert_level"] == "Out" else info["alert_level"]
             result.append({
                 "patient_id": patient.id,
                 "patient_name": patient.full_name,
                 "medication_id": med.id,
                 "medicine_name": med.name,
                 "dosage": med.dosage,
-                "stock": stock,
+                "stock": info["stock"],
                 "alert_level": alert_level
             })
 
-    return {
-        "success": True,
-        "total_alerts": len(result),
-        "alerts": result
-    }
+    return {"success": True, "total_alerts": len(result), "alerts": result}
 
-# 5. Admin-Only Endpoint (Demonstrates Role-Based Access Control)
+
 @app.get("/admin/users", response_model=list[schemas.UserResponse])
 def list_all_users(
     current_user: models.User = Depends(auth.require_role(["admin"])),
@@ -522,120 +571,363 @@ def list_all_users(
     return db.query(models.User).all()
 
 
-# 6. Update a user's name / role
+@app.get("/caregiver/refill-predictions")
+def get_caregiver_refill_predictions(
+    current_user: models.User = Depends(auth.require_role(["caregiver"])),
+    db: Session = Depends(get_db)
+):
+    links = db.query(models.CaregiverPatient).filter(
+        models.CaregiverPatient.caregiver_id == current_user.id
+    ).all()
+
+    predictions = []
+    for link in links:
+        patient = db.query(models.User).filter(models.User.id == link.patient_id).first()
+        if not patient:
+            continue
+
+        medications = db.query(models.Medication).filter(models.Medication.user_id == patient.id).all()
+        for med in medications:
+            prediction = reminders.prediction_for(db, med)
+            predictions.append({
+                "patient_id": patient.id,
+                "patient_name": patient.full_name,
+                "medication_id": med.id,
+                "medicine_name": med.name,
+                "dosage": med.dosage,
+                **prediction
+            })
+
+    return {"success": True, "total_predictions": len(predictions), "predictions": predictions}
+
+
+@app.get("/medications/refill-predictions")
+def get_refill_predictions(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    if current_user.role == "patient":
+        medications = db.query(models.Medication).filter(models.Medication.user_id == current_user.id).all()
+    elif current_user.role == "caregiver":
+        links = db.query(models.CaregiverPatient).filter(models.CaregiverPatient.caregiver_id == current_user.id).all()
+        patient_ids = [link.patient_id for link in links]
+        medications = db.query(models.Medication).filter(models.Medication.user_id.in_(patient_ids)).all() if patient_ids else []
+    elif current_user.role == "admin":
+        medications = db.query(models.Medication).all()
+    else:
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+    predictions = [
+        {
+            "medication_id": med.id,
+            "patient_id": med.user_id,
+            "medicine_name": med.name,
+            **reminders.prediction_for(db, med),
+        }
+        for med in medications
+    ]
+
+    return {"success": True, "total_predictions": len(predictions), "predictions": predictions}
+
+
 @app.put("/users/{user_id}")
-def update_user_profile(user_id: int, user_data: UserUpdate, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    user.full_name = user_data.full_name
-    user.role = user_data.role
+def update_user_profile(
+    user_id: int,
+    user_data: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    if current_user.id != user_id:
+        raise HTTPException(status_code=403, detail="You can only update your own profile")
+    if user_data.role != current_user.role:
+        raise HTTPException(status_code=403, detail="You cannot change your own role")
+
+    current_user.full_name = user_data.full_name
     db.commit()
-    db.refresh(user)
+    db.refresh(current_user)
+
     return {
-        "id": user.id,
-        "full_name": user.full_name,
-        "email": user.email,
-        "role": user.role,
+        "id": current_user.id,
+        "full_name": current_user.full_name,
+        "email": current_user.email,
+        "role": current_user.role,
     }
 
 
 # ---------------------------------------------------------------------------
 # Medication routes
 # ---------------------------------------------------------------------------
-# 1. Get all medications for a user
+def medication_json(med, db):
+    schedules = reminders.schedules_for(db, med)
+    today = reminders.now_local().date()
+
+    states = []
+    for schedule in schedules:
+        record = reminders.history_for(db, schedule.id, today)
+        states.append(record.status if record else "Pending")
+
+    if all(state == "Pending" for state in states) and med.statusDate == today.isoformat():
+        current = med.status or "Pending"
+    elif "Pending" in states:
+        current = "Pending"
+    else:
+        current = "Missed" if "Missed" in states else "Taken"
+
+    primary_slot = schedules[0].timeSlot if schedules else (med.timeSlot or "Morning")
+    primary_time = schedules[0].scheduledTime if schedules else (med.scheduledTime or "08:00 AM")
+    primary_tabs = schedules[0].tablets_per_dose if schedules else (med.tablets_per_dose or 1)
+
+    return {
+        "id": med.id,
+        "user_id": med.user_id,
+        "name": med.name,
+        "dosage": med.dosage,
+        "category": med.category,
+        "timeSlot": primary_slot,
+        "scheduledTime": primary_time,
+        "instructions": med.instructions,
+        "stock": med.stock,
+        "tablets_per_dose": primary_tabs,
+        "status": current,
+        "statusDate": today.isoformat() if current != "Pending" else med.statusDate,
+        "durationDays": med.durationDays,
+        "startDate": med.startDate,
+        "frequency": med.frequency,
+        "schedules": [
+            {
+                "id": schedule.id,
+                "timeSlot": schedule.timeSlot,
+                "scheduledTime": schedule.scheduledTime,
+                "tablets_per_dose": schedule.tablets_per_dose,
+            }
+            for schedule in schedules
+        ],
+    }
+
+
 @app.get("/users/{user_id}/medications")
-def get_medications(user_id: int, db: Session = Depends(get_db)):
-    return db.query(models.Medication).filter(models.Medication.user_id == user_id).all()
+def get_medications(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    if current_user.id == user_id or current_user.role == "admin":
+        pass
+    elif current_user.role == "caregiver":
+        link = db.query(models.CaregiverPatient).filter(
+            models.CaregiverPatient.caregiver_id == current_user.id,
+            models.CaregiverPatient.patient_id == user_id
+        ).first()
+        if not link:
+            raise HTTPException(status_code=403, detail="You are not authorized to view these medicines")
+    else:
+        raise HTTPException(status_code=403, detail="You are not authorized to view these medicines")
+
+    medications = db.query(models.Medication).filter(models.Medication.user_id == user_id).all()
+    return [medication_json(med, db) for med in medications]
 
 
-# 2. Add a new medication
 @app.post("/medications")
-def create_medication(med: MedicationCreate, db: Session = Depends(get_db)):
-    db_med = models.Medication(**med.dict())
-    db.add(db_med)
-    db.commit()
-    db.refresh(db_med)
-    return db_med
+def create_medication(
+    med: MedicationCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    if current_user.role == "patient":
+        if current_user.id != med.user_id:
+            raise HTTPException(status_code=403, detail="You can only add medicines to your own account")
+    elif current_user.role == "caregiver":
+        link = db.query(models.CaregiverPatient).filter(
+            models.CaregiverPatient.caregiver_id == current_user.id,
+            models.CaregiverPatient.patient_id == med.user_id
+        ).first()
+        if not link:
+            raise HTTPException(status_code=403, detail="You are not authorized to add medicines for this patient")
+    elif current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="You are not authorized to add medicines")
+
+    patient = db.query(models.User).filter(models.User.id == med.user_id).first()
+    if not patient:
+        raise HTTPException(status_code=404, detail="User not found")
+    if patient.role != "patient":
+        raise HTTPException(status_code=400, detail="Medicines can only be assigned to patients")
+
+    schedules_to_save = _normalize_schedules(med)
+    if not schedules_to_save:
+        raise HTTPException(status_code=400, detail="At least one schedule slot is required")
+
+    try:
+        medication_data = med.dict(exclude={"schedules"})
+        medication_data["timeSlot"] = schedules_to_save[0].timeSlot
+        medication_data["scheduledTime"] = schedules_to_save[0].scheduledTime
+        medication_data["tablets_per_dose"] = schedules_to_save[0].tablets_per_dose
+
+        db_med = models.Medication(**medication_data)
+        db.add(db_med)
+        db.flush()
+
+        for schedule in schedules_to_save:
+            if schedule.tablets_per_dose < 1:
+                raise HTTPException(status_code=400, detail="Tablets per dose must be at least 1")
+            db.add(models.MedicationSchedule(
+                medication_id=db_med.id,
+                timeSlot=schedule.timeSlot,
+                scheduledTime=schedule.scheduledTime,
+                tablets_per_dose=schedule.tablets_per_dose
+            ))
+
+        db.commit()
+        db.refresh(db_med)
+        return medication_json(db_med, db)
+    except Exception:
+        db.rollback()
+        raise
 
 
-# 2b. Edit an existing medication (name, dosage, time, frequency, course length, stock...)
 @app.put("/medications/{med_id}")
-def update_medication(med_id: int, med: MedicationCreate, db: Session = Depends(get_db)):
+def update_medication(
+    med_id: int,
+    med: MedicationCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
     db_med = db.query(models.Medication).filter(models.Medication.id == med_id).first()
     if not db_med:
         raise HTTPException(status_code=404, detail="Medication not found")
 
-    db_med.name = med.name
-    db_med.dosage = med.dosage
-    db_med.category = med.category
-    db_med.timeSlot = med.timeSlot
-    db_med.scheduledTime = med.scheduledTime
-    db_med.instructions = med.instructions
-    db_med.stock = med.stock
-    db_med.durationDays = med.durationDays
-    db_med.startDate = med.startDate
-    db_med.frequency = med.frequency
-    # user_id and status are left unchanged on purpose
+    if current_user.role == "patient":
+        if db_med.user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Not authorized")
+    elif current_user.role == "caregiver":
+        link = db.query(models.CaregiverPatient).filter(
+            models.CaregiverPatient.caregiver_id == current_user.id,
+            models.CaregiverPatient.patient_id == db_med.user_id
+        ).first()
+        if not link:
+            raise HTTPException(status_code=403, detail="Not authorized")
+    elif current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized")
 
-    db.commit()
-    db.refresh(db_med)
-    return db_med
+    if med.user_id != db_med.user_id:
+        raise HTTPException(status_code=400, detail="Medication owner cannot be changed")
 
+    schedules_to_save = _normalize_schedules(med)
+    if not schedules_to_save:
+        raise HTTPException(status_code=400, detail="At least one schedule slot is required")
 
-# 3. Update dose status (Taken / Missed / Pending) and adjust stock
+    try:
+        db_med.name = med.name
+        db_med.dosage = med.dosage
+        db_med.category = med.category
+        db_med.timeSlot = schedules_to_save[0].timeSlot
+        db_med.scheduledTime = schedules_to_save[0].scheduledTime
+        db_med.tablets_per_dose = schedules_to_save[0].tablets_per_dose
+        db_med.instructions = med.instructions
+        db_med.stock = med.stock
+        db_med.durationDays = med.durationDays
+        db_med.startDate = med.startDate
+        db_med.frequency = med.frequency
+
+        existing_rows = db.query(models.MedicationSchedule).filter(
+            models.MedicationSchedule.medication_id == db_med.id
+        ).order_by(models.MedicationSchedule.id).all()
+
+        kept_ids = []
+        for idx, sched_in in enumerate(schedules_to_save):
+            if sched_in.tablets_per_dose < 1:
+                raise HTTPException(status_code=400, detail="Tablets per dose must be at least 1")
+
+            target_row = None
+            if sched_in.id is not None:
+                target_row = next((r for r in existing_rows if r.id == sched_in.id), None)
+            if target_row is None and idx < len(existing_rows):
+                candidate = existing_rows[idx]
+                if candidate.id not in kept_ids:
+                    target_row = candidate
+
+            if target_row:
+                target_row.timeSlot = sched_in.timeSlot
+                target_row.scheduledTime = sched_in.scheduledTime
+                target_row.tablets_per_dose = sched_in.tablets_per_dose
+                kept_ids.append(target_row.id)
+            else:
+                new_row = models.MedicationSchedule(
+                    medication_id=db_med.id,
+                    timeSlot=sched_in.timeSlot,
+                    scheduledTime=sched_in.scheduledTime,
+                    tablets_per_dose=sched_in.tablets_per_dose,
+                )
+                db.add(new_row)
+                db.flush()
+                kept_ids.append(new_row.id)
+
+        for row in existing_rows:
+            if row.id not in kept_ids:
+                db.query(reminders.DoseSnooze).filter_by(schedule_id=row.id).delete()
+                db.query(models.DoseHistory).filter(models.DoseHistory.schedule_id == row.id).delete()
+                db.delete(row)
+
+        db.commit()
+        db.refresh(db_med)
+        return medication_json(db_med, db)
+    except Exception:
+        db.rollback()
+        raise
 
 
 @app.patch("/medications/{med_id}/status")
 def update_medication_status(
     med_id: int,
     payload: DoseStatusUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
 ):
-    db_med = (
-        db.query(models.Medication)
-        .filter(models.Medication.id == med_id)
-        .first()
-    )
-
+    db_med = db.query(models.Medication).filter(models.Medication.id == med_id).first()
     if not db_med:
-        raise HTTPException(
-            status_code=404,
-            detail="Medication not found"
-        )
+        raise HTTPException(status_code=404, detail="Medication not found")
+
+    if current_user.role == "patient":
+        if db_med.user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Not authorized")
+    elif current_user.role == "caregiver":
+        link = db.query(models.CaregiverPatient).filter(
+            models.CaregiverPatient.caregiver_id == current_user.id,
+            models.CaregiverPatient.patient_id == db_med.user_id
+        ).first()
+        if not link:
+            raise HTTPException(status_code=403, detail="Not authorized")
+    elif current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized")
 
     if payload.status not in ["Taken", "Missed", "Pending"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid dose status"
-        )
+        raise HTTPException(status_code=400, detail="Invalid dose status")
 
-    today_date = date.today()
-    today = today_date.isoformat()
+    schedules = reminders.schedules_for(db, db_med)
+    if payload.schedule_id is not None:
+        schedule = next((s for s in schedules if s.id == payload.schedule_id), None)
+    else:
+        if len(schedules) != 1:
+            raise HTTPException(status_code=400, detail="Please provide a schedule_id for this medication")
+        schedule = schedules[0]
 
-    previous = (
-        db_med.status
-        if db_med.statusDate == today
-        else "Pending"
-    )
+    if not schedule:
+        raise HTTPException(status_code=404, detail="Schedule not found")
 
-    # Update medicine stock
-    if payload.status == "Taken" and previous != "Taken":
-        if db_med.stock > 0:
-            db_med.stock -= 1
+    today_date = reminders.now_local().date()
+    history = db.query(models.DoseHistory).filter(
+        models.DoseHistory.schedule_id == schedule.id,
+        models.DoseHistory.dose_date == today_date
+    ).first()
 
-    elif payload.status != "Taken" and previous == "Taken":
-        db_med.stock += 1
+    previous_status = history.status if history else "Pending"
+    tablets = max(1, schedule.tablets_per_dose or 1)
 
-    # Find today's history record
-    history = (
-        db.query(models.DoseHistory)
-        .filter(
-            models.DoseHistory.medication_id == med_id,
-            models.DoseHistory.dose_date == today_date
-        )
-        .first()
-    )
+    if payload.status == "Taken" and previous_status != "Taken":
+        if db_med.stock < tablets:
+            raise HTTPException(status_code=400, detail="Not enough tablets in stock")
+        db_med.stock -= tablets
+    elif payload.status != "Taken" and previous_status == "Taken":
+        db_med.stock += tablets
 
     if payload.status == "Pending":
         if history:
@@ -643,40 +935,69 @@ def update_medication_status(
     else:
         if history:
             history.status = payload.status
+            history.recorded_by_user_id = current_user.id
             history.updated_at = datetime.now(timezone.utc)
         else:
-            history = models.DoseHistory(
+            db.add(models.DoseHistory(
                 medication_id=med_id,
+                schedule_id=schedule.id,
                 patient_id=db_med.user_id,
                 dose_date=today_date,
                 status=payload.status,
-                recorded_by_user_id=None,
+                recorded_by_user_id=current_user.id,
                 updated_at=datetime.now(timezone.utc)
-            )
-            db.add(history)
+            ))
 
     db_med.status = payload.status
-    db_med.statusDate = today
+    db_med.statusDate = today_date.isoformat()
+    db.query(reminders.DoseSnooze).filter_by(
+        schedule_id=schedule.id, dose_date=today_date
+    ).delete()
 
     db.commit()
     db.refresh(db_med)
 
-    return db_med
+    return {
+        **medication_json(db_med, db),
+        "success": True,
+        "medication_id": med_id,
+        "schedule_id": schedule.id,
+    }
 
 
-# 4. Delete a medication
 @app.delete("/medications/{med_id}")
-def delete_medication(med_id: int, db: Session = Depends(get_db)):
+def delete_medication(
+    med_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
     db_med = db.query(models.Medication).filter(models.Medication.id == med_id).first()
     if not db_med:
         raise HTTPException(status_code=404, detail="Medication not found")
+
+    if current_user.role == "admin":
+        pass
+    elif current_user.role == "patient":
+        if db_med.user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="You can only delete your own medications")
+    elif current_user.role == "caregiver":
+        link = db.query(models.CaregiverPatient).filter(
+            models.CaregiverPatient.caregiver_id == current_user.id,
+            models.CaregiverPatient.patient_id == db_med.user_id
+        ).first()
+        if not link:
+            raise HTTPException(status_code=403, detail="You are not authorized to delete this medication")
+    else:
+        raise HTTPException(status_code=403, detail="Not authorized")
+
     db.delete(db_med)
     db.commit()
     return {"message": "Deleted"}
 
 
+# ---------------------------------------------------------------------------
 # Prescription OCR
-
+# ---------------------------------------------------------------------------
 try:
     nlp = spacy.load("en_core_web_sm")
 except OSError:
@@ -684,104 +1005,52 @@ except OSError:
     nlp.add_pipe("sentencizer")
 
 
-
-import re
-
-
-
-
-
 def extract_medicine_details(ocr_words, ocr_lines):
-
     right_lines = ocr_lines["right_column"]
-
     medicine_entries = []
 
-    # Find numbered medicine entries using individual OCR words.
     for word in ocr_words:
-
         if word["x"] < 450 or word["x"] > 650:
             continue
-
         match = re.match(r"^(\d+)[.)]$", word["text"])
-
         if match:
-            medicine_entries.append({
-                "number": match.group(1),
-                "y": word["y"]
-            })
+            medicine_entries.append({"number": match.group(1), "y": word["y"]})
 
     medicine_entries.sort(key=lambda item: item["y"])
-
     medicines = []
 
     for index, entry in enumerate(medicine_entries):
-
         start_y = entry["y"]
+        end_y = medicine_entries[index + 1]["y"] - 25 if index + 1 < len(medicine_entries) else start_y + 160
 
-        if index + 1 < len(medicine_entries):
-            end_y = medicine_entries[index + 1]["y"] - 25
-        else:
-            end_y = start_y + 160
-
-        # Collect words belonging to the medicine's left-side area.
         related_words = [
             word for word in ocr_words
-            if 500 <= word["x"] <= 900
-            and start_y - 10 <= word["y"] < end_y
+            if 500 <= word["x"] <= 900 and start_y - 10 <= word["y"] < end_y
         ]
-
-        # Build the medicine name from words near the numbered entry.
         name_words = [
-                    word for word in related_words
-                    if abs(word["y"] - start_y) <= 25
-                    and not re.match(r"^\d+[.)]$", word["text"])
-]
-
+            word for word in related_words
+            if abs(word["y"] - start_y) <= 25 and not re.match(r"^\d+[.)]$", word["text"])
+        ]
         name_words.sort(key=lambda item: item["x"])
 
-        medicine_name = " ".join(
-            word["text"] for word in name_words
-        )
+        medicine_name = " ".join(word["text"] for word in name_words)
+        raw_details = " ".join(word["text"] for word in related_words)
 
-        raw_details = " ".join(
-            word["text"] for word in related_words
-        )
-
-        # Extract strength without relying on a word boundary after %.
         strength_match = re.search(
             r"(?<!\d)\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|%)",
             medicine_name,
             re.IGNORECASE
         )
+        strength = strength_match.group(0) if strength_match else None
 
-        strength = (
-            strength_match.group(0)
-            if strength_match else None
-        )
-
-        forms = [
-            "Tablet", "Capsule", "Cream", "Syrup",
-            "Injection", "Drops", "Ointment", "Gel"
-        ]
-
+        forms = ["Tablet", "Capsule", "Cream", "Syrup", "Injection", "Drops", "Ointment", "Gel"]
         form = next(
-            (
-                possible_form
-                for possible_form in forms
-                if re.search(
-                    rf"\b{possible_form}\b",
-                    raw_details,
-                    re.IGNORECASE
-                )
-            ),
+            (possible_form for possible_form in forms if re.search(rf"\b{possible_form}\b", raw_details, re.IGNORECASE)),
             None
         )
 
-        # Collect nearby instructions from the right column.
         instructions = [
-            line["text"]
-            for line in right_lines
+            line["text"] for line in right_lines
             if start_y - 25 <= line["y"] < end_y
         ]
 
@@ -797,9 +1066,8 @@ def extract_medicine_details(ocr_words, ocr_lines):
 
     return medicines
 
-def group_ocr_words_into_lines(ocr_words):
 
-    # Separate the left and right columns
+def group_ocr_words_into_lines(ocr_words):
     left_column = []
     right_column = []
 
@@ -810,211 +1078,187 @@ def group_ocr_words_into_lines(ocr_words):
             right_column.append(word)
 
     def make_lines(words):
-
         grouped_lines = []
-
         for word in sorted(words, key=lambda item: item["y"]):
-
-            matched_line = None
-
-            for line in grouped_lines:
-                if abs(line["y"] - word["y"]) <= 20:
-                    matched_line = line
-                    break
-
+            matched_line = next((line for line in grouped_lines if abs(line["y"] - word["y"]) <= 20), None)
             if matched_line:
                 matched_line["words"].append(word)
             else:
-                grouped_lines.append({
-                    "y": word["y"],
-                    "words": [word]
-                })
+                grouped_lines.append({"y": word["y"], "words": [word]})
 
         result = []
-
         for line in grouped_lines:
-
-            sorted_words = sorted(
-                line["words"],
-                key=lambda item: item["x"]
-            )
-
+            sorted_words = sorted(line["words"], key=lambda item: item["x"])
             result.append({
                 "y": line["y"],
-                "x": min(word["x"] for word in sorted_words),
-                "text": " ".join(
-                    word["text"] for word in sorted_words
-                )
+                "x": min(w["x"] for w in sorted_words),
+                "text": " ".join(w["text"] for w in sorted_words)
             })
-
         return result
 
-    return {
-        "left_column": make_lines(left_column),
-        "right_column": make_lines(right_column)
-    }
+    return {"left_column": make_lines(left_column), "right_column": make_lines(right_column)}
 
 
 def extract_instruction_candidates(ocr_text):
-
-    lines = [
-        line.strip()
-        for line in ocr_text.splitlines()
-        if line.strip()
-    ]
-
+    lines = [line.strip() for line in ocr_text.splitlines() if line.strip()]
     instruction_keywords = [
-        "daily",
-        "weekly",
-        "once",
-        "twice",
-        "night",
-        "morning",
-        "afternoon",
-        "food",
-        "avoid",
-        "month",
-        "months",
-        "weeks",
-        "days",
-        "times"
+        "daily", "weekly", "once", "twice", "night", "morning",
+        "afternoon", "food", "avoid", "month", "months", "weeks", "days", "times"
     ]
-
     instructions = []
-
     for line in lines:
-
         lower_line = line.lower()
-
-        if any(
-            re.search(rf"\b{re.escape(keyword)}\b", lower_line)
-            for keyword in instruction_keywords
-        ):
-            instructions.append({
-                "text": line,
-                "assigned_medicine": None,
-                "requires_review": True
-            })
-
+        if any(re.search(rf"\b{re.escape(keyword)}\b", lower_line) for keyword in instruction_keywords):
+            instructions.append({"text": line, "assigned_medicine": None, "requires_review": True})
     return instructions
 
 
 @app.post("/prescriptions/analyze")
-async def analyze_prescription(file: UploadFile = File(...)):
-
+async def analyze_prescription(
+    file: UploadFile = File(...),
+    current_user: models.User = Depends(auth.get_current_user)
+):
     allowed_types = ["image/jpeg", "image/png", "image/webp"]
-
     if file.content_type not in allowed_types:
-        raise HTTPException(
-            status_code=400,
-            detail="Please upload a JPG, PNG, or WEBP image."
-        )
+        raise HTTPException(status_code=400, detail="Please upload a JPG, PNG, or WEBP image.")
 
     try:
-        # Read uploaded image
         contents = await file.read()
-
         if not contents:
-            raise HTTPException(
-                status_code=400,
-                detail="Uploaded image is empty."
-            )
-
+            raise HTTPException(status_code=400, detail="Uploaded image is empty.")
         if len(contents) > 10 * 1024 * 1024:
-            raise HTTPException(
-                status_code=413,
-                detail="Image must be smaller than 10 MB."
-            )
+            raise HTTPException(status_code=413, detail="Image must be smaller than 10 MB.")
 
-        # Open and correct image orientation
         image = Image.open(io.BytesIO(contents))
         image = ImageOps.exif_transpose(image)
-
-        # Convert to grayscale
         image = ImageOps.grayscale(image)
-
-        # Increase image resolution
         width, height = image.size
-
-        image = image.resize(
-            (width * 2, height * 2),
-            Image.Resampling.LANCZOS
-        )
-
-        # Improve contrast and brightness
+        image = image.resize((width * 2, height * 2), Image.Resampling.LANCZOS)
         image = ImageOps.autocontrast(image)
         image = ImageEnhance.Contrast(image).enhance(1.5)
 
-        # Extract printed text using Tesseract
-        extracted_text = pytesseract.image_to_string(
-    image,
-    lang="eng",
-    config="--oem 3 --psm 3"
-) 
-        ocr_data = pytesseract.image_to_data(
-    image,
-    lang="eng",
-    config="--oem 3 --psm 3",
-    output_type=pytesseract.Output.DICT
-)
+        extracted_text = pytesseract.image_to_string(image, lang="eng", config="--oem 3 --psm 3")
+        ocr_data = pytesseract.image_to_data(image, lang="eng", config="--oem 3 --psm 3", output_type=pytesseract.Output.DICT)
         ocr_words = []
-
         for i in range(len(ocr_data["text"])):
+            word = ocr_data["text"][i].strip()
+            if word:
+                ocr_words.append({
+                    "text": word,
+                    "x": ocr_data["left"][i],
+                    "y": ocr_data["top"][i],
+                    "width": ocr_data["width"][i],
+                    "height": ocr_data["height"][i],
+                    "confidence": ocr_data["conf"][i]
+                })
 
-                 word = ocr_data["text"][i].strip()
-
-                 if word:
-
-                    ocr_words.append({
-                        "text": word,
-                        "x": ocr_data["left"][i],
-                        "y": ocr_data["top"][i],
-                        "width": ocr_data["width"][i],
-                        "height": ocr_data["height"][i],
-                        "confidence": ocr_data["conf"][i]
-                    })
         ocr_lines = group_ocr_words_into_lines(ocr_words)
         if not extracted_text.strip():
-            raise HTTPException(
-                status_code=422,
-                detail="No readable text found. Please upload a clearer image."
-            )
+            raise HTTPException(status_code=422, detail="No readable text found. Please upload a clearer image.")
 
-        # Process extracted text using spaCy
-        doc = nlp(extracted_text)
-
-        # Extract individual non-empty lines
-        detected_lines = [
-            line.strip()
-            for line in extracted_text.splitlines()
-            if line.strip()
-        ]
-
-       # Extract possible medicine details
+        _ = nlp(extracted_text)
+        detected_lines = [line.strip() for line in extracted_text.splitlines() if line.strip()]
         medicines = extract_medicine_details(ocr_words, ocr_lines)
-        instruction_candidates = extract_instruction_candidates(
-    extracted_text
-)
-        return {
-       "success": True,
-        "message": "Prescription text extracted successfully.",
-        "ocr_text": extracted_text,
-        "ocr_words": ocr_words,
-        "ocr_lines": ocr_lines,
-        "detected_lines": detected_lines,
-        "medicines": medicines,
-        "instruction_candidates": instruction_candidates,
-        "requires_review": True
-        }
+        instruction_candidates = extract_instruction_candidates(extracted_text)
 
+        return {
+            "success": True,
+            "message": "Prescription text extracted successfully.",
+            "ocr_text": extracted_text,
+            "ocr_words": ocr_words,
+            "ocr_lines": ocr_lines,
+            "detected_lines": detected_lines,
+            "medicines": medicines,
+            "instruction_candidates": instruction_candidates,
+            "requires_review": True
+        }
     except HTTPException:
         raise
-
     except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Prescription analysis failed: {str(error)}"
-        )
-
+        raise HTTPException(status_code=500, detail=f"Prescription analysis failed: {str(error)}")
     finally:
         await file.close()
+
+@app.get("/medications/consumption-trend")
+def get_consumption_trend(
+    days: int = 7,
+    patient_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    days = max(1, min(days, 30))
+    today = reminders.now_local().date()
+    start_date = today - timedelta(days=days - 1)
+
+    if current_user.role == "patient":
+        target_ids = [current_user.id]
+    elif current_user.role == "caregiver":
+        links = db.query(models.CaregiverPatient).filter(
+            models.CaregiverPatient.caregiver_id == current_user.id
+        ).all()
+        linked_ids = [l.patient_id for l in links]
+        target_ids = [patient_id] if (patient_id and patient_id in linked_ids) else linked_ids
+    elif current_user.role == "admin":
+        target_ids = [patient_id] if patient_id else None
+    else:
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+    med_query = db.query(models.Medication)
+    if target_ids is not None:
+        if not target_ids:
+            series = [
+                {
+                    "date": (start_date + timedelta(days=i)).isoformat(),
+                    "tablets": 0,
+                    "doses_taken": 0,
+                }
+                for i in range(days)
+            ]
+            return {"days": days, "series": series, "total_tablets": 0}
+        med_query = med_query.filter(models.Medication.user_id.in_(target_ids))
+
+    meds = med_query.all()
+    med_map = {m.id: m for m in meds}
+    sched_map = {
+        s.id: s
+        for s in db.query(models.MedicationSchedule)
+        .filter(models.MedicationSchedule.medication_id.in_(list(med_map.keys()) or [-1]))
+        .all()
+    }
+
+    records = (
+        db.query(models.DoseHistory)
+        .filter(
+            models.DoseHistory.medication_id.in_(list(med_map.keys()) or [-1]),
+            models.DoseHistory.dose_date >= start_date,
+            models.DoseHistory.dose_date <= today,
+            models.DoseHistory.status == "Taken",
+        )
+        .all()
+    )
+
+    counts_by_day = {
+        (start_date + timedelta(days=i)).isoformat(): {"tablets": 0, "doses_taken": 0}
+        for i in range(days)
+    }
+
+    for rec in records:
+        key = rec.dose_date.isoformat()
+        if key not in counts_by_day:
+            continue
+        sched = sched_map.get(rec.schedule_id)
+        med = med_map.get(rec.medication_id)
+        tabs = max(
+            1,
+            (sched.tablets_per_dose if sched and sched.tablets_per_dose else None)
+            or (med.tablets_per_dose if med and med.tablets_per_dose else 1),
+        )
+        counts_by_day[key]["tablets"] += tabs
+        counts_by_day[key]["doses_taken"] += 1
+
+    series = [{"date": d, **counts_by_day[d]} for d in sorted(counts_by_day.keys())]
+    return {
+        "days": days,
+        "series": series,
+        "total_tablets": sum(item["tablets"] for item in series),
+    }

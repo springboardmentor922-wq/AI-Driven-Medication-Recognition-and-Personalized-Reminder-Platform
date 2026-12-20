@@ -62,3 +62,27 @@
 @media (max-width: 960px) {
   .patient-grid { grid-template-columns: 1fr; }
 }
+
+/* Medicine Stock Level, Predicted Refill Dates & 7-Day Consumption Trend */
+.insight-stack { display: flex; flex-direction: column; gap: 22px; margin-top: 22px; }
+.insight-section h3 { margin: 0 0 12px; font-size: 1rem; font-weight: 600; color: var(--ink); }
+.insight-card { padding: 20px 24px; margin-bottom: 0; }
+.insight-card h4 { margin: 0 0 14px; font-size: 1rem; font-weight: 600; color: var(--ink); }
+.stock-overview-item { margin-bottom: 14px; }
+.stock-overview-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.92rem; }
+.stock-qty-ok { color: #1f9d55; font-weight: 600; }
+.stock-qty-low { color: #d93829; font-weight: 600; }
+.stock-meter-track { height: 8px; border-radius: 999px; background: #e8eef0; overflow: hidden; }
+.stock-meter-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+.stock-meter-fill.ok { background: #1f9d55; }
+.stock-meter-fill.low { background: #dc5f45; }
+.insight-footnote { margin-top: 10px; font-size: 0.78rem; color: var(--ink-soft); }
+.refill-schedule-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.refill-schedule-row:last-of-type { border-bottom: none; }
+.days-left-pill { padding: 4px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.days-left-pill.soon { background: #fdeee8; color: #c85a32; }
+.days-left-pill.urgent { background: #fde2e2; color: #b42318; }
+.trend-chart-wrap { display: flex; align-items: center; gap: 8px; }
+.trend-y-axis { display: flex; flex-direction: column; justify-content: space-between; height: 140px; font-size: 0.75rem; color: var(--ink-soft); white-space: nowrap; }
+.trend-svg { width: 100%; height: 170px; overflow: visible; }
+.trend-x-label { font-size: 11px; fill: #4a636b; }

@@ -1,11 +1,10 @@
 import { CaregiverDashboard, AdminDashboard } from "./Dashboards";
 import "./App.css";
+import { ReminderCenter, NotificationSettings, RefillDetails, usePredictions } from "./Reminders";
 import axios from "axios";
-
 import { useState, useEffect } from "react";
 
-
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const ICONS = {
   home: "M3 11l9-8 9 8M5 10v10h14V10",
@@ -23,15 +22,23 @@ const Icon = ({ n }) => (
   </svg>
 );
 const NAV = [
-  ["home", "Home", "home"],
-  ["reminders", "Reminders", "bell"],
-  ["medicines", "Medicines", "pill"],
-  ["schedule", "Schedule Medicine", "clock"],
-  ["calendar", "History", "calendar"],
+  ["home", "Dashboard", "home"],
+  ["reminders", "Active", "bell"],
+  ["medicines", "My Medicines", "pill"],
+  ["schedule", "Medicine Schedule", "clock"],
+  ["scanner", "Prescription Scanner", "scan"],
+  ["calendar", "Adherence & Reports", "calendar"],
+  ["refill", "Refill Prediction", "pill"],
   ["notifications", "Notifications", "chat"],
-  ["scanner", "Scanner", "scan"],
 ];
+
 const SLOTS = ["Morning", "Noon", "Night"];
+const DEFAULT_SLOT_TIMES = {
+  Morning: "08:00 AM",
+  Noon: "12:30 PM",
+  Night: "08:00 PM",
+};
+
 const parseMins = (t) => {
   const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || "");
   if (!m) return 0;
@@ -39,6 +46,7 @@ const parseMins = (t) => {
   if (m[3].toUpperCase() === "PM") h += 12;
   return h * 60 + Number(m[2]);
 };
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEKDAYS_FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -51,7 +59,6 @@ const addDays = (iso, n) => {
 };
 const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
 
-// Frequency is stored as "daily", "alternate" or "days:0,3,5" (0 = Sunday)
 const parseFreq = (f) => {
   if (f === "alternate") return { type: "alternate", days: [] };
   if (f && f.startsWith("days:")) return { type: "days", days: f.slice(5).split(",").filter(Boolean).map(Number) };
@@ -65,7 +72,30 @@ const freqLabel = (m) => {
   return "Every day";
 };
 
-// Course info for a medicine: no duration/start date = ongoing (long-term) medicine
+const medSlots = (m) => {
+  if (Array.isArray(m.schedules) && m.schedules.length > 0) {
+    return m.schedules.map((s) => ({
+      id: s.id,
+      timeSlot: s.timeSlot || "Morning",
+      scheduledTime: s.scheduledTime || DEFAULT_SLOT_TIMES[s.timeSlot] || "08:00 AM",
+      tablets_per_dose: Math.max(1, Number(s.tablets_per_dose ?? m.tablets_per_dose ?? 1)),
+    }));
+  }
+  return [
+    {
+      id: null,
+      timeSlot: m.timeSlot || "Morning",
+      scheduledTime: m.scheduledTime || "08:00 AM",
+      tablets_per_dose: Math.max(1, Number(m.tablets_per_dose ?? 1)),
+    },
+  ];
+};
+
+const slotsSummary = (m) =>
+  medSlots(m)
+    .map((s) => `${s.timeSlot} (${s.scheduledTime}, ${s.tablets_per_dose} tab)`)
+    .join(" · ");
+
 const courseInfo = (m) => {
   if (!m.durationDays || !m.startDate) return { ongoing: true, completed: false };
   const day = daysBetween(m.startDate, todayISO()) + 1;
@@ -78,7 +108,6 @@ const endDateOf = (m) => {
   return d;
 };
 
-// Is a dose due on this date (inside the course, and matching the frequency)?
 const isDueOn = (m, iso) => {
   if (m.startDate) {
     const day = daysBetween(m.startDate, iso) + 1;
@@ -90,17 +119,17 @@ const isDueOn = (m, iso) => {
   if (f.type === "days") return f.days.includes(new Date(iso + "T00:00:00").getDay());
   return true;
 };
+
 const countDoses = (m, fromISO, toISO) => {
   let n = 0;
+  const slotsCount = Math.max(1, medSlots(m).length);
   const span = Math.min(daysBetween(fromISO, toISO), 4000);
-  for (let i = 0; i <= span; i++) if (isDueOn(m, addDays(fromISO, i))) n++;
+  for (let i = 0; i <= span; i++) if (isDueOn(m, addDays(fromISO, i))) n += slotsCount;
   return n;
 };
 
-// Status only counts for the day it was set, so doses reset to Pending each new day
 const effStatus = (m) => (m.statusDate === todayISO() ? m.status : "Pending");
 
-// Course length typed as "number + unit" -> number of days (months/years follow the calendar)
 const courseDays = (v, startISO) => {
   const n = Number(v.duration) || 0;
   if (n <= 0) return 0;
@@ -113,35 +142,32 @@ const courseDays = (v, startISO) => {
   return n;
 };
 
-// Suggested tablets: doses in the whole course, or about a month for ongoing medicines
+const activeSlotsFromForm = (v) => {
+  const selected = v.selectedSlots && v.selectedSlots.length > 0 ? v.selectedSlots : ["Morning"];
+  return SLOTS.filter((slot) => selected.includes(slot)).map((slot) => {
+    const cfg = v.slotConfigs?.[slot] || {};
+    return {
+      id: cfg.id ?? null,
+      timeSlot: slot,
+      scheduledTime: cfg.scheduledTime || DEFAULT_SLOT_TIMES[slot],
+      tablets_per_dose: Math.max(1, Number(cfg.tablets_per_dose || v.tabletsPerDose || 1)),
+    };
+  });
+};
+
 const suggestStock = (v) => {
   const today = todayISO();
   const days = v.ongoing ? 30 : courseDays(v, today);
   const tmp = { frequency: buildFreq(v.freqType, v.weekdays), startDate: today, durationDays: v.ongoing ? null : days };
+  const perDay = activeSlotsFromForm(v).reduce((acc, s) => acc + Math.max(1, Number(s.tablets_per_dose || 1)), 0);
   let n = 0;
-  for (let i = 0; i < days; i++) if (isDueOn(tmp, addDays(today, i))) n++;
+  for (let i = 0; i < days; i++) if (isDueOn(tmp, addDays(today, i))) n += perDay;
   return n;
-};
-
-// Does this medicine need a refill? Based on the doses still to be taken, not on calendar days
-const refillInfo = (m) => {
-  const c = courseInfo(m);
-  if (c.completed) return null;
-  const today = todayISO();
-  const from = isDueOn(m, today) && effStatus(m) === "Taken" ? addDays(today, 1) : today;
-  const s = (n) => `${n} tablet${n === 1 ? "" : "s"}`;
-  if (c.ongoing) {
-    if (m.stock <= 0) return "You're out of tablets. Time to refill.";
-    const need = countDoses(m, from, addDays(from, 6));
-    return m.stock < need ? `Only ${s(m.stock)} left, not enough for the next 7 days. Time to refill.` : null;
-  }
-  const need = countDoses(m, from, fmtISO(endDateOf(m)));
-  return m.stock < need ? `You have ${s(m.stock)} but need ${need} to finish your course.` : null;
 };
 
 const nextDoseLabel = (m) => {
   const today = todayISO();
-  if (isDueOn(m, today) && effStatus(m) === "Pending") return "Today";
+  if (isDueOn(m, today) && effStatus(m) !== "Taken") return "Today";
   for (let i = 1; i <= 400; i++) {
     const d = addDays(today, i);
     if (isDueOn(m, d)) {
@@ -151,8 +177,6 @@ const nextDoseLabel = (m) => {
   return "no more doses";
 };
 
-// ---------- History (stored in this browser, per user) ----------
-// Shape: { _since: "YYYY-MM-DD", "YYYY-MM-DD": { [medId]: "Taken" | "Missed" } }
 const histKey = (uid) => `pillsync_history_${uid}`;
 const loadHistory = (uid) => {
   let h = {};
@@ -168,28 +192,33 @@ const loadHistory = (uid) => {
   return h;
 };
 
-// Status of one dose on one day. Future = null. Past days with no record count as Missed,
-// but only from the day history tracking began (older days are unknown = null).
-const doseStatusOn = (m, iso, history) => {
+const doseKeyFor = (medId, scheduleId) => (scheduleId ? `${medId}:${scheduleId}` : `${medId}`);
+
+const doseStatusOn = (m, iso, history, scheduleId = null) => {
   const today = todayISO();
   if (iso > today) return null;
+  const dayRec = history[iso] || {};
+  const specific = scheduleId ? dayRec[`${m.id}:${scheduleId}`] : null;
+  if (specific) return specific;
   if (iso === today) return effStatus(m);
-  const rec = history[iso] && history[iso][m.id];
-  if (rec) return rec;
+  if (dayRec[m.id]) return dayRec[m.id];
   return iso < (history._since || iso) ? null : "Missed";
 };
+
 const dayStats = (meds, iso, history) => {
   let taken = 0, missed = 0, pending = 0;
   meds.forEach((m) => {
     if (!isDueOn(m, iso)) return;
-    const s = doseStatusOn(m, iso, history);
-    if (s === "Taken") taken++;
-    else if (s === "Missed") missed++;
-    else if (s === "Pending") pending++;
+    medSlots(m).forEach((slot) => {
+      const s = doseStatusOn(m, iso, history, slot.id);
+      if (s === "Taken") taken++;
+      else if (s === "Missed") missed++;
+      else if (s === "Pending") pending++;
+    });
   });
   return { taken, missed, pending, total: taken + missed + pending };
 };
-// Adherence over a date range = taken / (taken + missed). Pending doses are not counted yet.
+
 const rangeStats = (meds, fromISO, toISO, history) => {
   let taken = 0, missed = 0;
   const span = daysBetween(fromISO, toISO);
@@ -200,6 +229,7 @@ const rangeStats = (meds, fromISO, toISO, history) => {
   }
   return { taken, missed, pct: taken + missed > 0 ? Math.round((taken / (taken + missed)) * 100) : null };
 };
+
 const streakOf = (meds, history) => {
   let n = 0;
   const today = todayISO();
@@ -213,7 +243,6 @@ const streakOf = (meds, history) => {
   return n;
 };
 
-// ---------- Google Calendar / .ics ----------
 const pad2 = (n) => String(n).padStart(2, "0");
 const stamp = (iso, mins) => `${iso.replace(/-/g, "")}T${pad2(Math.floor(mins / 60))}${pad2(mins % 60)}00`;
 const firstDoseDate = (m) => {
@@ -234,12 +263,13 @@ const rruleFor = (m) => {
 };
 const gcalLink = (m) => {
   const d = firstDoseDate(m);
-  const s = parseMins(m.scheduledTime);
+  const firstSlot = medSlots(m)[0];
+  const s = parseMins(firstSlot?.scheduledTime || m.scheduledTime);
   const params = new URLSearchParams({
     action: "TEMPLATE",
     text: `💊 ${m.name} (${m.dosage})`,
     dates: `${stamp(d, s)}/${stamp(d, Math.min(s + 15, 1439))}`,
-    details: `${m.instructions || ""}\nCategory: ${m.category}\nAdded from PillSync`,
+    details: `${m.instructions || ""}\nSlots: ${slotsSummary(m)}\nCategory: ${m.category}\nAdded from PillSync`,
     recur: `RRULE:${rruleFor(m)}`,
     ctz: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
@@ -250,23 +280,25 @@ const buildICS = (meds) => {
   const now = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   meds.forEach((m) => {
     const d = firstDoseDate(m);
-    const s = parseMins(m.scheduledTime);
-    lines.push(
-      "BEGIN:VEVENT",
-      `UID:pillsync-${m.id}@pillsync.local`,
-      `DTSTAMP:${now}`,
-      `DTSTART:${stamp(d, s)}`,
-      `DTEND:${stamp(d, Math.min(s + 15, 1439))}`,
-      `RRULE:${rruleFor(m)}`,
-      `SUMMARY:💊 ${m.name} (${m.dosage})`,
-      `DESCRIPTION:${(m.instructions || "").replace(/[\n,;]/g, " ")}`,
-      "BEGIN:VALARM",
-      "TRIGGER:PT0M",
-      "ACTION:DISPLAY",
-      "DESCRIPTION:Time to take your medicine",
-      "END:VALARM",
-      "END:VEVENT"
-    );
+    medSlots(m).forEach((slot, idx) => {
+      const s = parseMins(slot.scheduledTime);
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:pillsync-${m.id}-${slot.id || idx}@pillsync.local`,
+        `DTSTAMP:${now}`,
+        `DTSTART:${stamp(d, s)}`,
+        `DTEND:${stamp(d, Math.min(s + 15, 1439))}`,
+        `RRULE:${rruleFor(m)}`,
+        `SUMMARY:💊 ${m.name} (${m.dosage}) · ${slot.timeSlot}`,
+        `DESCRIPTION:${(m.instructions || "").replace(/[\n,;]/g, " ")} (${slot.tablets_per_dose} tab)`,
+        "BEGIN:VALARM",
+        "TRIGGER:PT0M",
+        "ACTION:DISPLAY",
+        "DESCRIPTION:Time to take your medicine",
+        "END:VALARM",
+        "END:VEVENT"
+      );
+    });
   });
   lines.push("END:VCALENDAR");
   return lines.join("\r\n");
@@ -280,7 +312,6 @@ const downloadFile = (name, text, type) => {
   URL.revokeObjectURL(url);
 };
 
-// Ring-style adherence meter (percent = null means "no data yet")
 function AdherenceMeter({ percent, label, sub, size = 140 }) {
   const r = 52;
   const c = 2 * Math.PI * r;
@@ -303,7 +334,6 @@ function AdherenceMeter({ percent, label, sub, size = 140 }) {
   );
 }
 
-// Hour / minute / AM-PM pickers. The value (and what gets saved) looks like "08:00 AM"
 function TimeField({ value, onChange }) {
   const match = /(\d+):(\d+)\s*(AM|PM)/i.exec(value || "");
   const hour = match ? String(((Number(match[1]) + 11) % 12) + 1) : "8";
@@ -331,9 +361,120 @@ function TimeField({ value, onChange }) {
   );
 }
 
-// Form fields shared by the Schedule form and the Edit form (renders 3 grid cells)
+function buildSlotStateFromMed(m) {
+  const existing = medSlots(m);
+  const selectedSlots = existing.map((s) => s.timeSlot);
+  const slotConfigs = {
+    Morning: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Morning, tablets_per_dose: "1" },
+    Noon: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Noon, tablets_per_dose: "1" },
+    Night: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Night, tablets_per_dose: "1" },
+  };
+  existing.forEach((s) => {
+    const slot = SLOTS.includes(s.timeSlot) ? s.timeSlot : "Morning";
+    slotConfigs[slot] = {
+      id: s.id ?? null,
+      scheduledTime: s.scheduledTime || DEFAULT_SLOT_TIMES[slot],
+      tablets_per_dose: String(Math.max(1, Number(s.tablets_per_dose || 1))),
+    };
+  });
+  return { selectedSlots: selectedSlots.length ? selectedSlots : ["Morning"], slotConfigs };
+}
+
+function MultiSlotSelector({ v, set, toast }) {
+  const selected = v.selectedSlots || ["Morning"];
+  const configs = v.slotConfigs || {};
+
+  const toggleSlot = (slot) => {
+    const exists = selected.includes(slot);
+    if (exists) {
+      if (selected.length === 1) {
+        if (toast) toast("Keep at least one time slot selected", "error");
+        return;
+      }
+      set({ selectedSlots: selected.filter((s) => s !== slot) });
+    } else {
+      const nextSelected = SLOTS.filter((s) => selected.includes(s) || s === slot);
+      const nextConfigs = {
+        ...configs,
+        [slot]: {
+          id: configs[slot]?.id ?? null,
+          scheduledTime: configs[slot]?.scheduledTime || DEFAULT_SLOT_TIMES[slot],
+          tablets_per_dose: configs[slot]?.tablets_per_dose || v.tabletsPerDose || "1",
+        },
+      };
+      set({ selectedSlots: nextSelected, slotConfigs: nextConfigs });
+    }
+  };
+
+  const updateSlotCfg = (slot, patch) => {
+    const cur = configs[slot] || {
+      id: null,
+      scheduledTime: DEFAULT_SLOT_TIMES[slot],
+      tablets_per_dose: v.tabletsPerDose || "1",
+    };
+    const nextConfigs = { ...configs, [slot]: { ...cur, ...patch } };
+    const firstSlot = SLOTS.find((s) => selected.includes(s)) || "Morning";
+    const primaryTabs = nextConfigs[firstSlot]?.tablets_per_dose || v.tabletsPerDose || "1";
+    set({ slotConfigs: nextConfigs, tabletsPerDose: String(primaryTabs) });
+  };
+
+  return (
+    <div style={{ gridColumn: "1 / -1" }}>
+      <label>Time Slots (pick Morning, Noon, Night in any combination):</label>
+      <div className="chip-row" style={{ marginBottom: "10px" }}>
+        {SLOTS.map((slot) => {
+          const active = selected.includes(slot);
+          return (
+            <button
+              key={slot}
+              type="button"
+              className={`chip ${active ? "active" : ""}`}
+              onClick={() => toggleSlot(slot)}
+            >
+              {active ? `✓ ${slot}` : slot}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="form-grid">
+        {SLOTS.filter((slot) => selected.includes(slot)).map((slot) => {
+          const cfg = configs[slot] || {
+            scheduledTime: DEFAULT_SLOT_TIMES[slot],
+            tablets_per_dose: v.tabletsPerDose || "1",
+          };
+          return (
+            <div key={slot} className="card" style={{ padding: "14px 16px", marginBottom: "14px" }}>
+              <strong>{slot} Schedule</strong>
+              <div style={{ marginTop: "8px" }}>
+                <label style={{ marginTop: 0 }}>Time:</label>
+                <TimeField
+                  value={cfg.scheduledTime}
+                  onChange={(t) => updateSlotCfg(slot, { scheduledTime: t })}
+                />
+              </div>
+              <div style={{ marginTop: "8px" }}>
+                <label style={{ marginTop: 0 }}>Tablets for {slot}:</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={cfg.tablets_per_dose}
+                  onChange={(e) => updateSlotCfg(slot, { tablets_per_dose: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function ScheduleFields({ v, set }) {
   const suggestion = suggestStock(v);
+  const perDay = activeSlotsFromForm(v).reduce((acc, s) => acc + Math.max(1, Number(s.tablets_per_dose || 1)), 0);
   return (
     <>
       <div>
@@ -386,7 +527,8 @@ function ScheduleFields({ v, set }) {
         <label>Tablets in hand:</label>
         <input type="number" min="0" value={v.stock} onChange={(e) => set({ stock: e.target.value })} required />
         <div className="row-sub" style={{ marginTop: "6px" }}>
-          Suggested: {suggestion} tablet{suggestion === 1 ? "" : "s"} {v.ongoing ? "for about a month" : "for the full course"}
+          Total per scheduled day: {perDay} tablet{perDay === 1 ? "" : "s"} · Suggested: {suggestion} tablet{suggestion === 1 ? "" : "s"}{" "}
+          {v.ongoing ? "for about a month" : "for the full course"}
           {String(suggestion) !== String(v.stock) && (
             <button type="button" className="chip" style={{ marginLeft: "8px" }} onClick={() => set({ stock: String(suggestion) })}>Use</button>
           )}
@@ -395,6 +537,7 @@ function ScheduleFields({ v, set }) {
     </>
   );
 }
+
 function CourseInfo({ m }) {
   const c = courseInfo(m);
   if (c.ongoing) {
@@ -423,7 +566,9 @@ function CourseInfo({ m }) {
     </>
   );
 }
+
 const fmtIn = (d) => (d <= 0 ? "Due" : d < 60 ? `in ${d} min` : `in ${Math.floor(d / 60)}h ${d % 60}m`);
+
 function Logo() {
   return (
     <span className="nav-brand">
@@ -458,14 +603,12 @@ function App() {
     }
   });
 
-  // Toast pop-up
   const [toast, setToast] = useState(null);
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
 
-  // Landing & auth states
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false);
@@ -474,42 +617,57 @@ function App() {
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("patient");
 
-  // Sidebar navigation (see NAV above, plus "profile")
   const [activeNav, setActiveNav] = useState("home");
 
-  // Profile editing
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editRole, setEditRole] = useState("patient");
+  const [editDOB, setEditDOB] = useState("");
+  const [editContact, setEditContact] = useState("");
+  const [editMedicalConditions, setEditMedicalConditions] = useState("");
+  const [patientProfile, setPatientProfile] = useState(null);
 
-  // Medications (local state for Milestone 2)
   const [medications, setMedications] = useState([]);
-  // Prescription OCR scanner
   const [selectedPrescription, setSelectedPrescription] = useState(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrMedicines, setOcrMedicines] = useState([]);
   const [ocrText, setOcrText] = useState("");
+
   const [medName, setMedName] = useState("");
   const [medDosage, setMedDosage] = useState("");
   const [medCategory, setMedCategory] = useState("General");
-  const [medSlot, setMedSlot] = useState("Morning");
-  const [medTime, setMedTime] = useState("08:00 AM");
-  const [medSched, setMedSched] = useState({ freqType: "daily", weekdays: [], duration: "7", unit: "days", ongoing: false, stock: "7" });
-  // Changing how often / how long re-suggests the stock (unless the stock itself is being edited)
+  const [medSched, setMedSched] = useState({
+    selectedSlots: ["Morning"],
+    slotConfigs: {
+      Morning: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Morning, tablets_per_dose: "1" },
+      Noon: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Noon, tablets_per_dose: "1" },
+      Night: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Night, tablets_per_dose: "1" },
+    },
+    tabletsPerDose: "1",
+    freqType: "daily",
+    weekdays: [],
+    duration: "7",
+    unit: "days",
+    ongoing: false,
+    stock: "7",
+  });
+
   const setSched = (p) => {
-    const n = { ...medSched, ...p };
-    if (!("stock" in p)) n.stock = String(suggestStock(n));
-    setMedSched(n);
+    setMedSched((cur) => {
+      const n = { ...cur, ...p };
+      if (!("stock" in p)) n.stock = String(suggestStock(n));
+      return n;
+    });
   };
+
   const [medInstructions, setMedInstructions] = useState("");
   const [medGcal, setMedGcal] = useState(false);
 
-  // ---------- Dose history (per user, kept in this browser) ----------
   const [history, setHistory] = useState(() => (currentUser ? loadHistory(currentUser.id) : {}));
   useEffect(() => {
     if (currentUser) setHistory(loadHistory(currentUser.id));
   }, [currentUser]);
-  // Copy every Taken / Missed status from the server into the history log
+
   useEffect(() => {
     if (!currentUser) return;
     setHistory((prev) => {
@@ -535,114 +693,92 @@ function App() {
     });
   }, [medications, currentUser]);
 
-  // History calendar
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== "patient") {
+      setPatientProfile(null);
+      return;
+    }
+    axios
+      .get(`${API_URL}/profile`, { headers: { Authorization: `Bearer ${currentUser.access_token}` } })
+      .then((response) => {
+        setPatientProfile(response.data);
+        setEditDOB(response.data.date_of_birth || "");
+        setEditContact(response.data.contact_number || "");
+        setEditMedicalConditions(response.data.medical_conditions || "");
+      })
+      .catch((error) => console.error("Failed to load patient profile:", error));
+  }, [currentUser]);
+
   const [calMonth, setCalMonth] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
   const [selDay, setSelDay] = useState(todayISO());
 
-  // ---------- Notification channels ----------
-  const [prefs, setPrefs] = useState(() => {
-    try {
-      return { browser: true, ...JSON.parse(localStorage.getItem("pillsync_prefs") || "{}") };
-    } catch {
-      return { browser: true };
-    }
-  });
-  const updatePrefs = (p) => {
-    const n = { ...prefs, ...p };
-    setPrefs(n);
-    localStorage.setItem("pillsync_prefs", JSON.stringify(n));
-  };  useEffect(() => {
+  useEffect(() => {
     if (!currentUser) return;
     axios
-      .get(`${API_URL}/users/${currentUser.id}/medications`)
+      .get(`${API_URL}/users/${currentUser.id}/medications`, {
+        headers: { Authorization: `Bearer ${currentUser.access_token}` },
+      })
       .then((res) => setMedications(res.data))
-      .catch(() => showToast("Could not load medications", "error"));
+      .catch((error) => {
+        console.error("Medication loading error:", error.response?.data || error);
+        showToast("Could not load medications", "error");
+      });
   }, [currentUser]);
 
-  // ---------- Dose-time reminders ----------
-  // Re-render every 30s so "Next dose" times stay live and the checker below runs
-  const [tick, setTick] = useState(0);
+  const [, setTick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setTick((x) => x + 1), 30000);
     return () => clearInterval(t);
   }, []);
 
-  const [notifPerm, setNotifPerm] = useState(
-    typeof Notification !== "undefined" ? Notification.permission : "unsupported"
-  );
+  const predictions = usePredictions(API_URL, currentUser?.role === "patient" ? currentUser : null, medications);
+  const refillInfo = (m) => (predictions[m.id]?.refill_needed ? predictions[m.id].message : null);
 
-  const requestNotifPermission = async () => {
-    if (typeof Notification === "undefined") {
-      showToast("This browser doesn't support notifications", "error");
-      return;
-    }
-    const p = await Notification.requestPermission();
-    setNotifPerm(p);
-    showToast(
-      p === "granted" ? "Dose alerts enabled!" : "Notifications are blocked in your browser settings",
-      p === "granted" ? "success" : "error"
-    );
-  };
-
-  const fireDoseAlert = (m) => {
-    showToast(`Time to take ${m.name} (${m.dosage})`);
-    if (prefs.browser && typeof Notification !== "undefined" && Notification.permission === "granted") {
-      try {
-        new Notification("PillSync reminder", {
-          body: `Time to take ${m.name} (${m.dosage}) · ${m.scheduledTime}`,
-        });
-      } catch {
-        /* ignore */
-      }
-    }
-  };
-
-  // Fires an alert once per dose per day when its scheduled time arrives
-  useEffect(() => {
+  const reloadMedications = () => {
     if (!currentUser) return;
-    const d = new Date();
-    const today = d.toDateString();
-    const now = d.getHours() * 60 + d.getMinutes();
-    let fired = {};
-    try {
-      fired = JSON.parse(localStorage.getItem("pillsync_fired") || "{}");
-    } catch {
-      fired = {};
-    }
-    if (fired.date !== today) fired = { date: today, keys: [] };
-    let changed = false;
-    medications.forEach((m) => {
-      if (effStatus(m) !== "Pending" || !isDueOn(m, todayISO())) return;
-      const diff = now - parseMins(m.scheduledTime);
-      const key = `${m.id}@${m.scheduledTime}`;
-      if (diff >= 0 && diff <= 5 && !fired.keys.includes(key)) {
-        fired.keys.push(key);
-        changed = true;
-        fireDoseAlert(m);
-      }
-    });
-    if (changed) localStorage.setItem("pillsync_fired", JSON.stringify(fired));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick, medications, currentUser]);
+    axios
+      .get(`${API_URL}/users/${currentUser.id}/medications`, {
+        headers: { Authorization: `Bearer ${currentUser.access_token}` },
+      })
+      .then((res) => setMedications(res.data))
+      .catch(() => {});
+  };
+
+  const buildUpdatePayload = (m, overrides = {}) => {
+    const slots = overrides.schedules || medSlots(m).map((s) => ({
+      id: s.id,
+      timeSlot: s.timeSlot,
+      scheduledTime: s.scheduledTime,
+      tablets_per_dose: s.tablets_per_dose,
+    }));
+    return {
+      user_id: currentUser.id,
+      name: m.name,
+      dosage: m.dosage,
+      category: m.category,
+      timeSlot: slots[0]?.timeSlot || m.timeSlot || "Morning",
+      scheduledTime: slots[0]?.scheduledTime || m.scheduledTime || "08:00 AM",
+      tablets_per_dose: slots[0]?.tablets_per_dose || m.tablets_per_dose || 1,
+      schedules: slots,
+      instructions: m.instructions,
+      frequency: m.frequency || "daily",
+      stock: m.stock,
+      durationDays: m.durationDays,
+      startDate: m.startDate,
+      ...overrides,
+    };
+  };
 
   const handleRestartCourse = async (m) => {
     try {
-      const res = await axios.put(`${API_URL}/medications/${m.id}`, {
-        user_id: currentUser.id,
-        name: m.name,
-        dosage: m.dosage,
-        category: m.category,
-        timeSlot: m.timeSlot,
-        scheduledTime: m.scheduledTime,
-        instructions: m.instructions,
-        frequency: m.frequency || "daily",
-        stock: m.stock,
-        durationDays: m.durationDays,
-        startDate: todayISO(),
-      });
+      const res = await axios.put(
+        `${API_URL}/medications/${m.id}`,
+        buildUpdatePayload(m, { startDate: todayISO() }),
+        { headers: { Authorization: `Bearer ${currentUser.access_token}` } }
+      );
       setMedications(medications.map((x) => (x.id === m.id ? res.data : x)));
       showToast(`${res.data.name} course restarted!`);
     } catch {
@@ -659,19 +795,11 @@ function App() {
       return;
     }
     try {
-      const res = await axios.put(`${API_URL}/medications/${m.id}`, {
-        user_id: currentUser.id,
-        name: m.name,
-        dosage: m.dosage,
-        category: m.category,
-        timeSlot: m.timeSlot,
-        scheduledTime: m.scheduledTime,
-        instructions: m.instructions,
-        frequency: m.frequency || "daily",
-        stock: m.stock + n,
-        durationDays: m.durationDays,
-        startDate: m.startDate,
-      });
+      const res = await axios.put(
+        `${API_URL}/medications/${m.id}`,
+        buildUpdatePayload(m, { stock: m.stock + n }),
+        { headers: { Authorization: `Bearer ${currentUser.access_token}` } }
+      );
       setMedications(medications.map((x) => (x.id === m.id ? res.data : x)));
       showToast(`Refilled! ${res.data.name} now has ${res.data.stock} tablets.`);
     } catch {
@@ -682,26 +810,41 @@ function App() {
   const handleAddMedication = async (e) => {
     let popup = null;
     e.preventDefault();
+    const chosenSlots = activeSlotsFromForm(medSched);
+    if (chosenSlots.length === 0) {
+      showToast("Select at least one time slot (Morning, Noon, or Night)", "error");
+      return;
+    }
     if (medSched.freqType === "days" && medSched.weekdays.length === 0) {
       showToast("Pick at least one day of the week", "error");
       return;
     }
     try {
-      // Open the tab now (inside the click) so the browser doesn't block it; filled in after saving
       popup = medGcal ? window.open("", "_blank") : null;
-      const res = await axios.post(`${API_URL}/medications`, {
-        user_id: currentUser.id,
-        name: medName,
-        dosage: medDosage,
-        category: medCategory,
-        timeSlot: medSlot,
-        scheduledTime: medTime,
-        instructions: medInstructions || "As prescribed",
-        frequency: buildFreq(medSched.freqType, medSched.weekdays),
-        stock: Number(medSched.stock),
-        durationDays: medSched.ongoing ? null : courseDays(medSched, todayISO()),
-        startDate: todayISO(),
-      });
+      const res = await axios.post(
+        `${API_URL}/medications`,
+        {
+          user_id: currentUser.id,
+          name: medName,
+          dosage: medDosage,
+          category: medCategory,
+          timeSlot: chosenSlots[0].timeSlot,
+          scheduledTime: chosenSlots[0].scheduledTime,
+          tablets_per_dose: chosenSlots[0].tablets_per_dose,
+          schedules: chosenSlots.map(({ timeSlot, scheduledTime, tablets_per_dose }) => ({
+            timeSlot,
+            scheduledTime,
+            tablets_per_dose,
+          })),
+          instructions: medInstructions || "As prescribed",
+          frequency: buildFreq(medSched.freqType, medSched.weekdays),
+          stock: Number(medSched.stock),
+          durationDays: medSched.ongoing ? null : courseDays(medSched, todayISO()),
+          startDate: todayISO(),
+        },
+        { headers: { Authorization: `Bearer ${currentUser.access_token}` } }
+      );
+
       setMedications([res.data, ...medications]);
       setMedName("");
       setMedDosage("");
@@ -713,150 +856,139 @@ function App() {
       showToast("Failed to save medication", "error");
     }
   };
-  // ---------- Prescription OCR ----------
-const handleAnalyzePrescription = async () => {
-  if (!selectedPrescription) {
-    showToast("Please choose a prescription image first.", "error");
-    return;
-  }
 
-  if (selectedPrescription.size > 10 * 1024 * 1024) {
-    showToast("Image must be smaller than 10 MB.", "error");
-    return;
-  }
-
-  const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-
-  if (!allowedTypes.includes(selectedPrescription.type)) {
-    showToast("Please upload a JPG, PNG or WEBP image.", "error");
-    return;
-  }
-
-  const formData = new FormData();
-  formData.append("file", selectedPrescription);
-
-  setOcrLoading(true);
-  setOcrMedicines([]);
-  setOcrText("");
-
-  try {
-    const response = await axios.post(
-      `${API_URL}/prescriptions/analyze`,
-      formData
-    );
-
-    setOcrMedicines(
-      (response.data.medicines || []).map((medicine) => ({
-        ...medicine,
-        medicine_name: medicine.medicine_name || "",
-        strength: medicine.strength || "",
-        form: medicine.form || "",
-        instructions: Array.isArray(medicine.instructions)
-          ? medicine.instructions.join(", ")
-          : medicine.instructions || "",
-      }))
-    );
-
-    setOcrText(response.data.ocr_text || "");
-
-    if (!response.data.medicines?.length) {
-      showToast("Text was extracted, but no medicine entries were detected.", "error");
-    } else {
-      showToast("Prescription analyzed! Please review the extracted details.");
+  const handleAnalyzePrescription = async () => {
+    if (!selectedPrescription) {
+      showToast("Please choose a prescription image first.", "error");
+      return;
     }
-  } catch (error) {
-    console.error("OCR error:", error);
-    showToast(
-      error.response?.data?.detail || "Could not analyze the prescription.",
-      "error"
-    );
-  } finally {
-    setOcrLoading(false);
-  }
-};
+    if (selectedPrescription.size > 10 * 1024 * 1024) {
+      showToast("Image must be smaller than 10 MB.", "error");
+      return;
+    }
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowedTypes.includes(selectedPrescription.type)) {
+      showToast("Please upload a JPG, PNG or WEBP image.", "error");
+      return;
+    }
 
-// Update an extracted medicine field
-const updateOcrMedicine = (index, field, value) => {
-  setOcrMedicines((previous) =>
-    previous.map((medicine, i) =>
-      i === index ? { ...medicine, [field]: value } : medicine
-    )
-  );
-};
+    const formData = new FormData();
+    formData.append("file", selectedPrescription);
 
-// Send reviewed details to the existing Schedule Medicine form.
-// Scheduling and saving still require the user's input and confirmation.
-const useOcrMedicine = (medicine) => {
-  setMedName(medicine.medicine_name);
-  setMedDosage(medicine.strength || medicine.form || "");
-  setMedInstructions(medicine.instructions || "");
-  setMedCategory("General");
-  setActiveNav("schedule");
+    setOcrLoading(true);
+    setOcrMedicines([]);
+    setOcrText("");
 
-  showToast("Details added to the schedule form. Review and complete it.");
-};
-  const handleDoseStatus = async (id, newStatus) => {
     try {
-      const res = await axios.patch(`${API_URL}/medications/${id}/status`, {
-        status: newStatus,
+      const response = await axios.post(`${API_URL}/prescriptions/analyze`, formData, {
+        headers: { Authorization: `Bearer ${currentUser.access_token}` },
+      });
+
+      setOcrMedicines(
+        (response.data.medicines || []).map((medicine) => ({
+          ...medicine,
+          medicine_name: medicine.medicine_name || "",
+          strength: medicine.strength || "",
+          form: medicine.form || "",
+          instructions: Array.isArray(medicine.instructions)
+            ? medicine.instructions.join(", ")
+            : medicine.instructions || "",
+        }))
+      );
+      setOcrText(response.data.ocr_text || "");
+
+      if (!response.data.medicines?.length) {
+        showToast("Text was extracted, but no medicine entries were detected.", "error");
+      } else {
+        showToast("Prescription analyzed! Please review the extracted details.");
+      }
+    } catch (error) {
+      console.error("OCR error:", error);
+      showToast(error.response?.data?.detail || "Could not analyze the prescription.", "error");
+    } finally {
+      setOcrLoading(false);
+    }
+  };
+
+  const updateOcrMedicine = (index, field, value) => {
+    setOcrMedicines((previous) =>
+      previous.map((medicine, i) => (i === index ? { ...medicine, [field]: value } : medicine))
+    );
+  };
+
+  const useOcrMedicine = (medicine) => {
+    setMedName(medicine.medicine_name);
+    setMedDosage(medicine.strength || medicine.form || "");
+    setMedInstructions(medicine.instructions || "");
+    setMedCategory("General");
+    setActiveNav("schedule");
+    showToast("Details added to the schedule form. Review and complete it.");
+  };
+
+  const handleDoseStatus = async (id, newStatus, scheduleId = null) => {
+    try {
+      const body = scheduleId ? { status: newStatus, schedule_id: scheduleId } : { status: newStatus };
+      const res = await axios.patch(`${API_URL}/medications/${id}/status`, body, {
+        headers: { Authorization: `Bearer ${currentUser.access_token}` },
       });
       setMedications(medications.map((m) => (m.id === id ? res.data : m)));
+      if (scheduleId) {
+        const t = todayISO();
+        setHistory((prev) => {
+          const day = { ...(prev[t] || {}) };
+          const k = doseKeyFor(id, scheduleId);
+          if (newStatus === "Pending") delete day[k];
+          else day[k] = newStatus;
+          const next = { ...prev, [t]: day };
+          localStorage.setItem(histKey(currentUser.id), JSON.stringify(next));
+          return next;
+        });
+      }
       showToast(
-        newStatus === "Taken" ? "Dose marked as Taken!" : "Dose marked as Missed",
-        newStatus === "Taken" ? "success" : "error"
+        newStatus === "Taken"
+          ? "Dose marked as Taken!"
+          : newStatus === "Missed"
+          ? "Dose marked as Missed"
+          : "Status cleared",
+        newStatus === "Missed" ? "error" : "success"
       );
     } catch {
       showToast("Failed to update status", "error");
     }
   };
 
-  const handleClearStatus = async (id) => {
-    try {
-      const res = await axios.patch(`${API_URL}/medications/${id}/status`, {
-        status: "Pending",
-      });
-      setMedications(medications.map((m) => (m.id === id ? res.data : m)));
-      setHistory((prev) => {
-        const t = todayISO();
-        const day = { ...(prev[t] || {}) };
-        delete day[id];
-        const next = { ...prev, [t]: day };
-        localStorage.setItem(histKey(currentUser.id), JSON.stringify(next));
-        return next;
-      });
-      showToast("Status cleared");
-    } catch {
-      showToast("Failed to clear status", "error");
-    }
+  const handleClearStatus = async (id, scheduleId = null) => {
+    await handleDoseStatus(id, "Pending", scheduleId);
   };
 
   const handleDeleteMedication = async (id) => {
     try {
-      await axios.delete(`${API_URL}/medications/${id}`);
+      await axios.delete(`${API_URL}/medications/${id}`, {
+        headers: { Authorization: `Bearer ${currentUser.access_token}` },
+      });
       setMedications(medications.filter((m) => m.id !== id));
       showToast("Medication removed", "error");
-    } catch {
+    } catch (error) {
+      console.error("Delete medication error:", error.response?.data || error);
       showToast("Failed to delete medication", "error");
     }
   };
 
-
-
-  // Editing a medicine (inline, in the Medicines tab)
   const [editingMedId, setEditingMedId] = useState(null);
   const [editMed, setEditMed] = useState({});
 
   const handleStartEditMed = (m) => {
+    const slotState = buildSlotStateFromMed(m);
     setEditingMedId(m.id);
     setEditMed({
       name: m.name,
       dosage: m.dosage,
       category: m.category,
-      timeSlot: m.timeSlot,
-      scheduledTime: m.scheduledTime,
+      ...slotState,
       freqType: parseFreq(m.frequency).type,
       weekdays: parseFreq(m.frequency).days,
       stock: String(m.stock),
+      tabletsPerDose: String(slotState.slotConfigs[slotState.selectedSlots[0]]?.tablets_per_dose || m.tablets_per_dose || 1),
       duration: m.durationDays ? String(m.durationDays % 7 === 0 ? m.durationDays / 7 : m.durationDays) : "7",
       unit: m.durationDays && m.durationDays % 7 === 0 ? "weeks" : "days",
       ongoing: courseInfo(m).ongoing,
@@ -872,24 +1004,35 @@ const useOcrMedicine = (medicine) => {
 
   const handleSaveEditMed = async (e, id) => {
     e.preventDefault();
+    const chosenSlots = activeSlotsFromForm(editMed);
+    if (chosenSlots.length === 0) {
+      showToast("Select at least one time slot (Morning, Noon, or Night)", "error");
+      return;
+    }
     if (editMed.freqType === "days" && editMed.weekdays.length === 0) {
       showToast("Pick at least one day of the week", "error");
       return;
     }
     try {
-      const res = await axios.put(`${API_URL}/medications/${id}`, {
-        user_id: currentUser.id,
-        name: editMed.name,
-        dosage: editMed.dosage,
-        category: editMed.category,
-        timeSlot: editMed.timeSlot,
-        scheduledTime: editMed.scheduledTime,
-        instructions: editMed.instructions || "As prescribed",
-        frequency: buildFreq(editMed.freqType, editMed.weekdays),
-        stock: Number(editMed.stock),
-        durationDays: editMed.ongoing ? null : courseDays(editMed, editMed.startDate),
-        startDate: editMed.startDate,
-      });
+      const res = await axios.put(
+        `${API_URL}/medications/${id}`,
+        {
+          user_id: currentUser.id,
+          name: editMed.name,
+          dosage: editMed.dosage,
+          category: editMed.category,
+          timeSlot: chosenSlots[0].timeSlot,
+          scheduledTime: chosenSlots[0].scheduledTime,
+          tablets_per_dose: chosenSlots[0].tablets_per_dose,
+          schedules: chosenSlots,
+          instructions: editMed.instructions || "As prescribed",
+          frequency: buildFreq(editMed.freqType, editMed.weekdays),
+          stock: Number(editMed.stock),
+          durationDays: editMed.ongoing ? null : courseDays(editMed, editMed.startDate),
+          startDate: editMed.startDate,
+        },
+        { headers: { Authorization: `Bearer ${currentUser.access_token}` } }
+      );
       setMedications(medications.map((m) => (m.id === id ? res.data : m)));
       handleCancelEditMed();
       showToast(`${res.data.name} updated!`);
@@ -905,18 +1048,15 @@ const useOcrMedicine = (medicine) => {
       if (isRegistering) {
         await axios.post(`${API_URL}/register`, {
           full_name: fullName,
-          email: email,
-          password: password,
-          role: role,
+          email,
+          password,
+          role,
         });
         showToast("Account created! Please log in.");
         setIsRegistering(false);
         setPassword("");
       } else {
-        const response = await axios.post(`${API_URL}/login`, {
-          email: email,
-          password: password,
-        });
+        const response = await axios.post(`${API_URL}/login`, { email, password });
         localStorage.setItem("pillsync_user", JSON.stringify(response.data));
         setCurrentUser(response.data);
         setPassword("");
@@ -924,9 +1064,7 @@ const useOcrMedicine = (medicine) => {
     } catch (error) {
       console.error(error);
       showToast(
-        isRegistering
-          ? "Registration failed! Email may already exist."
-          : "Invalid email or password!",
+        isRegistering ? "Registration failed! Email may already exist." : "Invalid email or password!",
         "error"
       );
     } finally {
@@ -937,13 +1075,24 @@ const useOcrMedicine = (medicine) => {
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
     try {
-      const response = await axios.put(`${API_URL}/users/${currentUser.id}`, {
-        full_name: editName,
-        role: editRole,
-      });
+      const response = await axios.put(
+        `${API_URL}/users/${currentUser.id}`,
+        { full_name: editName, role: currentUser.role },
+        { headers: { Authorization: `Bearer ${currentUser.access_token}` } }
+      );
+      const profileResponse = await axios.put(
+        `${API_URL}/profile`,
+        {
+          date_of_birth: editDOB || null,
+          contact_number: editContact || null,
+          medical_conditions: editMedicalConditions || null,
+        },
+        { headers: { Authorization: `Bearer ${currentUser.access_token}` } }
+      );
       const updatedUser = { ...currentUser, ...response.data };
       localStorage.setItem("pillsync_user", JSON.stringify(updatedUser));
       setCurrentUser(updatedUser);
+      setPatientProfile(profileResponse.data);
       setIsEditing(false);
       showToast("Profile updated!");
     } catch (error) {
@@ -952,41 +1101,52 @@ const useOcrMedicine = (medicine) => {
     }
   };
 
-  // Finished courses drop out of reminders, adherence and notifications
   const activeMeds = medications.filter((m) => !courseInfo(m).completed);
   const completedMeds = medications.filter((m) => courseInfo(m).completed);
-  // Only medicines whose dose falls on today (per their frequency) show up in today's lists
   const todayMeds = activeMeds.filter((m) => isDueOn(m, todayISO()));
 
-  // Live adherence %
-  const takenCount = todayMeds.filter((m) => effStatus(m) === "Taken").length;
+  const todayDoseItems = todayMeds.flatMap((m) =>
+    medSlots(m).map((slot, idx) => {
+      const st = doseStatusOn(m, todayISO(), history, slot.id);
+      return {
+        key: `${m.id}-${slot.id || slot.timeSlot}-${idx}`,
+        med: m,
+        slot,
+        status: st,
+        mins: parseMins(slot.scheduledTime),
+      };
+    })
+  );
+
+  const takenCount = todayDoseItems.filter((d) => d.status === "Taken").length;
   const adherencePercent =
-    todayMeds.length > 0
-      ? Math.round((takenCount / todayMeds.length) * 100)
-      : 0;
+    todayDoseItems.length > 0 ? Math.round((takenCount / todayDoseItems.length) * 100) : 0;
 
-  // Upcoming doses (pending ones, next-in-time first)
   const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
-  const pending = todayMeds
-    .filter((m) => effStatus(m) === "Pending")
-    .map((m) => ({ ...m, mins: parseMins(m.scheduledTime) }))
+  const pendingDoses = todayDoseItems
+    .filter((d) => d.status === "Pending")
     .sort((a, b) => a.mins - b.mins);
-  const upcoming = [...pending.filter((m) => m.mins >= nowMins), ...pending.filter((m) => m.mins < nowMins)];
-  const nextDose = upcoming[0];
-  const missedToday = todayMeds.filter((m) => effStatus(m) === "Missed").length;
+  const upcomingDoses = [
+    ...pendingDoses.filter((d) => d.mins >= nowMins),
+    ...pendingDoses.filter((d) => d.mins < nowMins),
+  ];
+  const nextDose = upcomingDoses[0];
+  const missedToday = todayDoseItems.filter((d) => d.status === "Missed").length;
 
-  // History numbers (include finished courses so their past doses still count)
   const last7 = rangeStats(medications, addDays(todayISO(), -6), todayISO(), history);
   const last30 = rangeStats(medications, addDays(todayISO(), -29), todayISO(), history);
   const streak = streakOf(medications, history);
+
   const exportHistoryCSV = () => {
-    const rows = [["Date", "Medicine", "Dosage", "Time", "Status"]];
+    const rows = [["Date", "Medicine", "Dosage", "Slot", "Time", "Tablets", "Status"]];
     for (let i = 89; i >= 0; i--) {
       const d = addDays(todayISO(), -i);
       medications.forEach((m) => {
         if (!isDueOn(m, d)) return;
-        const s = doseStatusOn(m, d, history);
-        if (s) rows.push([d, m.name, m.dosage, m.scheduledTime, s]);
+        medSlots(m).forEach((slot) => {
+          const s = doseStatusOn(m, d, history, slot.id);
+          if (s) rows.push([d, m.name, m.dosage, slot.timeSlot, slot.scheduledTime, slot.tablets_per_dose, s]);
+        });
       });
     }
     const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -994,7 +1154,13 @@ const useOcrMedicine = (medicine) => {
   };
 
   const notifications = [
-    ...todayMeds.filter((m) => effStatus(m) === "Missed").map((m) => ({ type: "error", title: `Missed dose: ${m.name}`, text: `${m.scheduledTime} · ${m.dosage}` })),
+    ...todayDoseItems
+      .filter((d) => d.status === "Missed")
+      .map((d) => ({
+        type: "error",
+        title: `Missed dose: ${d.med.name} (${d.slot.timeSlot})`,
+        text: `${d.slot.scheduledTime} · ${d.med.dosage} · ${d.slot.tablets_per_dose} tab`,
+      })),
     ...activeMeds.flatMap((m) => {
       const r = refillInfo(m);
       return r ? [{ type: "warn", title: `Refill needed: ${m.name}`, text: r }] : [];
@@ -1012,42 +1178,50 @@ const useOcrMedicine = (medicine) => {
       }
       return [];
     }),
-    ...upcoming.map((m, i) => ({ type: "info", title: `${i === 0 ? "Next dose" : "Upcoming dose"}: ${m.name} (${m.dosage})`, text: `${m.scheduledTime} · ${fmtIn(m.mins - nowMins)}` })),
+    ...upcomingDoses.map((d, i) => ({
+      type: "info",
+      title: `${i === 0 ? "Next dose" : "Upcoming dose"}: ${d.med.name} (${d.slot.timeSlot})`,
+      text: `${d.slot.scheduledTime} · ${d.slot.tablets_per_dose} tab · ${fmtIn(d.mins - nowMins)}`,
+    })),
   ];
 
-  const toastView = toast && (
-    <div className={`toast ${toast.type}`}>{toast.message}</div>
-  );
-const logout = () => {
-  localStorage.removeItem("pillsync_user");
-  setCurrentUser(null);
-  setIsEditing(false);
-  setActiveNav("home");
-};
-if (currentUser && currentUser.role === "caregiver") {
-  return (<>
-    <CaregiverDashboard user={currentUser} api={API_URL} logo={<Logo />} onLogout={logout} toast={showToast} />
-    {toastView}
-  </>);
-}
-if (currentUser && currentUser.role === "admin") {
-  return (<>
-    <AdminDashboard user={currentUser} api={API_URL} logo={<Logo />} onLogout={logout} toast={showToast} />
-    {toastView}
-  </>);
-}
-  /* ======================= LOGGED-IN VIEW ======================= */
+  const toastView = toast && <div className={`toast ${toast.type}`}>{toast.message}</div>;
+  const logout = () => {
+    localStorage.removeItem("pillsync_user");
+    setCurrentUser(null);
+    setIsEditing(false);
+    setActiveNav("home");
+  };
+
+  if (currentUser && currentUser.role === "caregiver") {
+    return (
+      <>
+        <CaregiverDashboard user={currentUser} api={API_URL} logo={<Logo />} onLogout={logout} toast={showToast} />
+        {toastView}
+      </>
+    );
+  }
+  if (currentUser && currentUser.role === "admin") {
+    return (
+      <>
+        <AdminDashboard user={currentUser} api={API_URL} logo={<Logo />} onLogout={logout} toast={showToast} />
+        {toastView}
+      </>
+    );
+  }
+
   if (currentUser) {
     const firstName = (currentUser.full_name || "").split(" ")[0];
     const titles = {
       home: [`Welcome back, ${firstName}`, "Here's your day at a glance."],
       reminders: ["Daily Reminders", "Mark each dose as you take it."],
       medicines: ["Medicines", "Everything you take, how long each course runs, and what is left."],
-      schedule: ["Schedule Medicine", "Add a medicine and set when to take it."],
+      schedule: ["Schedule Medicine", "Add a medicine and pick Morning, Noon, or Night slots."],
       calendar: ["History", "Your taken and missed doses, day by day."],
       notifications: ["Notifications", "Alerts about doses, refills and course end dates."],
-      scanner: ["Scanner", ""],
-      profile: ["Profile Settings", "Manage your account details."],
+      scanner: ["Prescription Scanner", "Upload a printed prescription and review extracted medicine details."],
+      refill: ["Refill Prediction", "Medicine stock levels, predicted refill dates, and 7-day consumption trend."],
+      profile: ["My Profile", "Manage your account details."],
     };
     const [pageTitle, pageSub] = titles[activeNav];
     const statusBadge = (st) => <span className={`status-badge ${st.toLowerCase()}`}>{st}</span>;
@@ -1058,22 +1232,11 @@ if (currentUser && currentUser.role === "admin") {
           <Logo />
           <div className="nav-right">
             <span className="role-badge">{currentUser.role}</span>
-            <button
-              className="logout-btn"
-              onClick={() => {
-                localStorage.removeItem("pillsync_user");
-                setCurrentUser(null);
-                setIsEditing(false);
-                setActiveNav("home");
-              }}
-            >
-              Logout
-            </button>
+            <button className="logout-btn" onClick={logout}>Logout</button>
           </div>
         </nav>
 
         <div className="app-shell">
-          {/* LEFT SIDEBAR */}
           <aside className="sidebar">
             <div className="sidebar-section-label">Menu</div>
             {NAV.map(([key, label, icon]) => (
@@ -1098,7 +1261,7 @@ if (currentUser && currentUser.role === "admin") {
               onClick={() => setActiveNav("profile")}
             >
               <Icon n="user" />
-              <span>Profile Settings</span>
+              <span>My Profile</span>
             </button>
 
             <div className="sidebar-footer">
@@ -1110,20 +1273,18 @@ if (currentUser && currentUser.role === "admin") {
             </div>
           </aside>
 
-          {/* MAIN WORKSPACE */}
           <main className="main-workspace">
             <div className="page-head">
               <h1>{pageTitle}</h1>
               <p>{pageSub}</p>
             </div>
 
-            {/* ---------- HOME ---------- */}
             {activeNav === "home" && (
               <>
                 <div className="stats-grid">
                   <div className="stat-card"><div className="stat-label">Active Medications</div><div className="stat-value">{activeMeds.length}</div></div>
                   <div className="stat-card"><div className="stat-label">Today's Adherence</div><div className="stat-value">{adherencePercent}%</div></div>
-                  <div className="stat-card"><div className="stat-label">Doses Taken</div><div className="stat-value">{takenCount} / {todayMeds.length}</div></div>
+                  <div className="stat-card"><div className="stat-label">Doses Taken</div><div className="stat-value">{takenCount} / {todayDoseItems.length}</div></div>
                   <div className="stat-card"><div className="stat-label">Missed Today</div><div className="stat-value" style={{ color: missedToday ? "#c0362c" : undefined }}>{missedToday}</div></div>
                 </div>
 
@@ -1132,9 +1293,9 @@ if (currentUser && currentUser.role === "admin") {
                     <h2>Adherence</h2>
                     <div className="meters">
                       <AdherenceMeter
-                        percent={todayMeds.length > 0 ? adherencePercent : null}
+                        percent={todayDoseItems.length > 0 ? adherencePercent : null}
                         label="Today"
-                        sub={todayMeds.length > 0 ? `${takenCount} of ${todayMeds.length} doses taken` : "No doses due"}
+                        sub={todayDoseItems.length > 0 ? `${takenCount} of ${todayDoseItems.length} doses taken` : "No doses due"}
                       />
                       <AdherenceMeter
                         percent={last7.pct}
@@ -1147,18 +1308,19 @@ if (currentUser && currentUser.role === "admin") {
                     <div className="next-label">Next medicine</div>
                     {nextDose ? (
                       <>
-                        <div className="next-time">{nextDose.scheduledTime}</div>
-                        <div className="next-name">{nextDose.name} · {nextDose.dosage}</div>
-                        <div className="next-sub">{nextDose.instructions} · {fmtIn(nextDose.mins - nowMins)}</div>
-                        <button type="button" className="next-btn" onClick={() => handleDoseStatus(nextDose.id, "Taken")}>
+                        <div className="next-time">{nextDose.slot.scheduledTime}</div>
+                        <div className="next-name">{nextDose.med.name} · {nextDose.med.dosage} ({nextDose.slot.timeSlot})</div>
+                        <div className="next-sub">{nextDose.slot.tablets_per_dose} tab · {nextDose.med.instructions} · {fmtIn(nextDose.mins - nowMins)}</div>
+                        <button type="button" className="next-btn" onClick={() => handleDoseStatus(nextDose.med.id, "Taken", nextDose.slot.id)}>
                           Mark as taken
                         </button>
                       </>
                     ) : (
-                      <div className="next-name">{activeMeds.length === 0 ? "No active medicines." : todayMeds.length === 0 ? "No doses due today." : "All doses for today are done."}</div>
+                      <div className="next-name">
+                        {activeMeds.length === 0 ? "No active medicines." : todayDoseItems.length === 0 ? "No doses due today." : "All doses for today are done."}
+                      </div>
                     )}
                   </div>
-
                 </div>
 
                 <div className="card">
@@ -1166,75 +1328,78 @@ if (currentUser && currentUser.role === "admin") {
                     <h2>Today's schedule</h2>
                     <button type="button" className="primary-btn" onClick={() => setActiveNav("schedule")}>+ Schedule medicine</button>
                   </div>
-                  {todayMeds.length === 0 && <p className="empty-note">No doses due today.</p>}
-                  {[...todayMeds].sort((a, b) => parseMins(a.scheduledTime) - parseMins(b.scheduledTime)).map((m) => (
-                    <div key={m.id} className="reminder-row">
+                  {todayDoseItems.length === 0 && <p className="empty-note">No doses due today.</p>}
+                  {[...todayDoseItems].sort((a, b) => a.mins - b.mins).map((d) => (
+                    <div key={d.key} className="reminder-row">
                       <div>
-                        <strong>{m.scheduledTime} — {m.name} ({m.dosage})</strong>{" "}
-                        <span className="category-tag">{m.category}</span>
-                        <div className="row-sub">{m.timeSlot} · {m.instructions}</div>
+                        <strong>{d.slot.scheduledTime} — {d.med.name} ({d.med.dosage})</strong>{" "}
+                        <span className="category-tag">{d.med.category}</span>
+                        <div className="row-sub">{d.slot.timeSlot} · {d.slot.tablets_per_dose} tablet{d.slot.tablets_per_dose === 1 ? "" : "s"} · {d.med.instructions}</div>
                       </div>
-                      {statusBadge(effStatus(m))}
+                      {statusBadge(d.status || "Pending")}
                     </div>
                   ))}
                 </div>
               </>
             )}
 
-            {/* ---------- REMINDERS ---------- */}
             {activeNav === "reminders" && (
               <div className="card">
                 <div className="alert-bar">
                   <div>
                     <strong>Dose-time alerts</strong>
-                    <div className="row-sub">
-                      {notifPerm === "granted" && "On: you'll get a pop-up when a dose is due (keep PillSync open in a tab)."}
-                      {notifPerm === "default" && "Turn on browser notifications to be reminded at dose time."}
-                      {notifPerm === "denied" && "Blocked. Allow notifications for this site in your browser settings."}
-                      {notifPerm === "unsupported" && "This browser doesn't support notifications."}
-                    </div>
+                    <div className="row-sub">A pop-up with Snooze appears when a dose is due. Set up email, SMS and browser alerts under Notifications.</div>
                   </div>
-                  {notifPerm === "default" && (
-                    <button type="button" className="primary-btn" onClick={requestNotifPermission}>Enable alerts</button>
-                  )}
-                  {notifPerm === "granted" && (
-                    <button type="button" className="btn-pill-edit" onClick={() => fireDoseAlert({ name: "Test medicine", dosage: "1 tablet", scheduledTime: "now" })}>Send test</button>
-                  )}
+                  <button type="button" className="btn-pill-edit" onClick={() => setActiveNav("notifications")}>Alert settings</button>
                 </div>
                 {SLOTS.map((slot) => {
-                  const list = todayMeds.filter((m) => m.timeSlot === slot);
+                  const list = todayDoseItems.filter((d) => d.slot.timeSlot === slot);
                   return (
                     <div key={slot} className="slot-group">
                       <div className="slot-title">{slot}</div>
                       {list.length === 0 && <p className="empty-note">No medicines scheduled.</p>}
-                      {list.map((med) => (
-                        <div key={med.id} className="reminder-row">
-                          <div>
-                            <strong>{med.scheduledTime} — {med.name} ({med.dosage})</strong>
-                            <div className="row-sub">{med.instructions}</div>
-                          </div>
-                          <div className="reminder-actions">
-                            <button type="button" className={`btn-pill-taken ${effStatus(med) === "Taken" ? "done" : ""}`} onClick={() => handleDoseStatus(med.id, "Taken")}>
-                              {effStatus(med) === "Taken" ? "✓ Taken" : "Mark Taken"}
-                            </button>
-                            <button type="button" className={`btn-pill-missed ${effStatus(med) === "Missed" ? "done" : ""}`} onClick={() => handleDoseStatus(med.id, "Missed")}>
-                              {effStatus(med) === "Missed" ? "✗ Missed" : "Missed"}
-                            </button>
-                            {effStatus(med) !== "Pending" && (
-                              <button type="button" className="btn-pill-skip" onClick={() => handleClearStatus(med.id)}>
-                                Clear
+                      {list.map((d) => {
+                        const st = d.status || "Pending";
+                        return (
+                          <div key={d.key} className="reminder-row">
+                            <div>
+                              <strong>{d.slot.scheduledTime} — {d.med.name} ({d.med.dosage})</strong>
+                              <div className="row-sub">{d.slot.tablets_per_dose} tablet{d.slot.tablets_per_dose === 1 ? "" : "s"} · {d.med.instructions}</div>
+                            </div>
+                            <div className="reminder-actions">
+                              <button
+                                type="button"
+                                className={`btn-pill-taken ${st === "Taken" ? "done" : ""}`}
+                                onClick={() => handleDoseStatus(d.med.id, "Taken", d.slot.id)}
+                              >
+                                {st === "Taken" ? "✓ Taken" : "Mark Taken"}
                               </button>
-                            )}
+                              <button
+                                type="button"
+                                className={`btn-pill-missed ${st === "Missed" ? "done" : ""}`}
+                                onClick={() => handleDoseStatus(d.med.id, "Missed", d.slot.id)}
+                              >
+                                {st === "Missed" ? "✗ Missed" : "Missed"}
+                              </button>
+                              {st !== "Pending" && (
+                                <button
+                                  type="button"
+                                  className="btn-pill-skip"
+                                  onClick={() => handleClearStatus(d.med.id, d.slot.id)}
+                                >
+                                  Clear
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   );
                 })}
               </div>
             )}
 
-            {/* ---------- MEDICINES ---------- */}
             {activeNav === "medicines" && (
               <div className="med-grid">
                 {activeMeds.length === 0 && <p className="empty-note">No active medicines. Use “Schedule Medicine” to add one.</p>}
@@ -1252,13 +1417,7 @@ if (currentUser && currentUser.role === "admin") {
                               {["General", "Diabetes", "BP", "Thyroid", "Heart", "Vitamins"].map((c) => <option key={c} value={c}>{c}</option>)}
                             </select>
                           </div>
-                          <div>
-                            <label>Time Slot:</label>
-                            <select value={editMed.timeSlot} onChange={(e) => setEditMed({ ...editMed, timeSlot: e.target.value })}>
-                              {SLOTS.map((c) => <option key={c} value={c}>{c}</option>)}
-                            </select>
-                          </div>
-                          <div><label>Time:</label><TimeField value={editMed.scheduledTime} onChange={(v) => setEditMed({ ...editMed, scheduledTime: v })} /></div>
+                          <MultiSlotSelector v={editMed} set={(p) => setEditMed({ ...editMed, ...p })} toast={showToast} />
                           <ScheduleFields v={editMed} set={(p) => setEditMed({ ...editMed, ...p })} />
                         </div>
                         <label>Instructions:</label>
@@ -1273,13 +1432,14 @@ if (currentUser && currentUser.role === "admin") {
                         <h2>{m.name}</h2>
                         <span className="category-tag">{m.category}</span>
                       </div>
-                      <div className="row-sub">{m.dosage} · {m.timeSlot} · {m.scheduledTime}</div>
+                      <div className="row-sub">{m.dosage} · {slotsSummary(m)}</div>
                       <div className="row-sub">{freqLabel(m)} · Next dose: {nextDoseLabel(m)}</div>
                       <CourseInfo m={m} />
                       <div className="stock-line">
                         <span>Tablets in hand</span>
                         <span>{m.stock} {refillInfo(m) && <span className="low-stock">Refill</span>}</span>
                       </div>
+                      <RefillDetails p={predictions[m.id]} />
                       <div className="reminder-actions" style={{ marginTop: "16px" }}>
                         <button type="button" className="btn-pill-edit" onClick={() => handleStartEditMed(m)}>Edit</button>
                         <button type="button" className="btn-pill-edit" onClick={() => handleRefill(m)}>+ Refill</button>
@@ -1297,7 +1457,7 @@ if (currentUser && currentUser.role === "admin") {
                       <h2>{m.name}</h2>
                       <span className="category-tag">{m.category}</span>
                     </div>
-                    <div className="row-sub">{m.dosage} · {m.timeSlot} · {m.scheduledTime}</div>
+                    <div className="row-sub">{m.dosage} · {slotsSummary(m)}</div>
                     <CourseInfo m={m} />
                     <div className="reminder-actions" style={{ marginTop: "16px" }}>
                       <button type="button" className="btn-pill-edit" onClick={() => handleRestartCourse(m)}>Restart course</button>
@@ -1305,10 +1465,17 @@ if (currentUser && currentUser.role === "admin") {
                     </div>
                   </div>
                 ))}
+
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <StockRefillTrendCard meds={activeMeds} predictions={predictions} history={history} />
+                </div>
               </div>
             )}
 
-            {/* ---------- SCHEDULE MEDICINE ---------- */}
+            {activeNav === "refill" && (
+              <StockRefillTrendCard meds={activeMeds} predictions={predictions} history={history} />
+            )}
+
             {activeNav === "schedule" && (
               <div className="grid-2">
                 <div className="card">
@@ -1323,13 +1490,7 @@ if (currentUser && currentUser.role === "admin") {
                           {["General", "Diabetes", "BP", "Thyroid", "Heart", "Vitamins"].map((c) => <option key={c} value={c}>{c}</option>)}
                         </select>
                       </div>
-                      <div>
-                        <label>Time Slot:</label>
-                        <select value={medSlot} onChange={(e) => setMedSlot(e.target.value)}>
-                          {SLOTS.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
-                      </div>
-                      <div><label>Time:</label><TimeField value={medTime} onChange={setMedTime} /></div>
+                      <MultiSlotSelector v={medSched} set={setSched} toast={showToast} />
                       <ScheduleFields v={medSched} set={setSched} />
                     </div>
                     <label>Instructions:</label>
@@ -1341,20 +1502,22 @@ if (currentUser && currentUser.role === "admin") {
 
                 <div className="card">
                   <h2>Daily timeline</h2>
-                  {[...activeMeds].sort((a, b) => parseMins(a.scheduledTime) - parseMins(b.scheduledTime)).map((m) => (
-                    <div key={m.id} className="reminder-row">
-                      <div>
-                        <strong>{m.name} ({m.dosage})</strong>
-                        <div className="row-sub">{freqLabel(m)} · {m.timeSlot} · {m.instructions}</div>
+                  {activeMeds
+                    .flatMap((m) => medSlots(m).map((slot, i) => ({ m, slot, mins: parseMins(slot.scheduledTime), key: `${m.id}-${slot.id || slot.timeSlot}-${i}` })))
+                    .sort((a, b) => a.mins - b.mins)
+                    .map(({ m, slot, key }) => (
+                      <div key={key} className="reminder-row">
+                        <div>
+                          <strong>{m.name} ({m.dosage})</strong>
+                          <div className="row-sub">{freqLabel(m)} · {slot.timeSlot} · {slot.tablets_per_dose} tab · {m.instructions}</div>
+                        </div>
+                        <span className="time-chip">{slot.scheduledTime}</span>
                       </div>
-                      <span className="time-chip">{m.scheduledTime}</span>
-                    </div>
-                  ))}
+                    ))}
                 </div>
               </div>
             )}
 
-            {/* ---------- HISTORY ---------- */}
             {activeNav === "calendar" && (() => {
               const y = calMonth.getFullYear();
               const mo = calMonth.getMonth();
@@ -1380,7 +1543,16 @@ if (currentUser && currentUser.role === "admin") {
               }
               const selList = medications
                 .filter((m) => isDueOn(m, selDay))
-                .sort((a, b) => parseMins(a.scheduledTime) - parseMins(b.scheduledTime));
+                .flatMap((m) =>
+                  medSlots(m).map((slot, idx) => ({
+                    key: `${m.id}-${slot.id || slot.timeSlot}-${idx}`,
+                    m,
+                    slot,
+                    mins: parseMins(slot.scheduledTime),
+                  }))
+                )
+                .sort((a, b) => a.mins - b.mins);
+
               const selLabel = new Date(selDay + "T00:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
               const perMed = medications
                 .map((m) => {
@@ -1389,13 +1561,16 @@ if (currentUser && currentUser.role === "admin") {
                   for (let i = 0; i < 30; i++) {
                     const d = addDays(todayStr, -i);
                     if (!isDueOn(m, d)) continue;
-                    const s = doseStatusOn(m, d, history);
-                    if (s === "Taken") t++;
-                    else if (s === "Missed") mi++;
+                    medSlots(m).forEach((slot) => {
+                      const s = doseStatusOn(m, d, history, slot.id);
+                      if (s === "Taken") t++;
+                      else if (s === "Missed") mi++;
+                    });
                   }
                   return { m, t, mi, pct: t + mi > 0 ? Math.round((t / (t + mi)) * 100) : null };
                 })
                 .filter((x) => x.t + x.mi > 0);
+
               return (
                 <>
                   <div className="stats-grid">
@@ -1427,13 +1602,13 @@ if (currentUser && currentUser.role === "admin") {
                     <div className="card">
                       <h2>{selLabel}</h2>
                       {selList.length === 0 && <p className="empty-note">No doses scheduled this day.</p>}
-                      {selList.map((m) => {
-                        const s = doseStatusOn(m, selDay, history);
+                      {selList.map(({ key, m, slot }) => {
+                        const s = doseStatusOn(m, selDay, history, slot.id);
                         return (
-                          <div key={m.id} className="reminder-row">
+                          <div key={key} className="reminder-row">
                             <div>
-                              <strong>{m.scheduledTime} — {m.name} ({m.dosage})</strong>
-                              <div className="row-sub">{m.timeSlot} · {m.instructions}</div>
+                              <strong>{slot.scheduledTime} — {m.name} ({m.dosage})</strong>
+                              <div className="row-sub">{slot.timeSlot} · {slot.tablets_per_dose} tab · {m.instructions}</div>
                             </div>
                             {s ? statusBadge(s) : <span className="category-tag">{selDay > todayStr ? "Upcoming" : "No record"}</span>}
                           </div>
@@ -1467,210 +1642,119 @@ if (currentUser && currentUser.role === "admin") {
               );
             })()}
 
-            {/* ---------- NOTIFICATIONS ---------- */}
             {activeNav === "notifications" && (
-              <div className="card">
-                {notifications.length === 0 && <p className="empty-note">You're all caught up.</p>}
-                {notifications.map((n, i) => (
-                  <div key={i} className={`notif ${n.type}`}>
-                    <strong>{n.title}</strong>
-                    <span>{n.text}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* ---------- NOTIFICATION CHANNELS ---------- */}
-            {activeNav === "notifications" && (
-              <div className="card">
-                <h2>Delivery channels</h2>
-                <div className="row-sub">Choose how PillSync reminds you when a dose is due.</div>
-
-                <div className="channel-row">
-                  <div className="channel-info">
-                    <strong>Browser notification</strong>
-                    <div className="row-sub">
-                      {notifPerm === "granted" && "Pop-up on this computer when a dose is due (PillSync must be open in a tab)."}
-                      {notifPerm === "default" && "Allow notifications so PillSync can alert you at dose time."}
-                      {notifPerm === "denied" && "Blocked. Allow notifications for this site in your browser settings."}
-                      {notifPerm === "unsupported" && "This browser doesn't support notifications."}
+              <>
+                <div className="card">
+                  {notifications.length === 0 && <p className="empty-note">You're all caught up.</p>}
+                  {notifications.map((n, i) => (
+                    <div key={i} className={`notif ${n.type}`}>
+                      <strong>{n.title}</strong>
+                      <span>{n.text}</span>
                     </div>
-                  </div>
-                  <div className="reminder-actions">
-                    {notifPerm === "default" && <button type="button" className="primary-btn" onClick={requestNotifPermission}>Enable</button>}
-                    {notifPerm === "granted" && (
-                      <>
-                        <label className="check-row" style={{ margin: 0 }}>
-                          <input type="checkbox" checked={prefs.browser} onChange={(e) => updatePrefs({ browser: e.target.checked })} /> On
-                        </label>
-                        <button type="button" className="btn-pill-edit" onClick={() => fireDoseAlert({ name: "Test medicine", dosage: "1 tablet", scheduledTime: "now" })}>Send test</button>
-                      </>
-                    )}
+                  ))}
+                </div>
+                <NotificationSettings api={API_URL} user={currentUser} toast={showToast} />
+                <div className="card">
+                  <h2>Calendar</h2>
+                  <div className="channel-row">
+                    <div className="channel-info">
+                      <strong>Google Calendar</strong>
+                      <div className="row-sub">
+                        Each medicine becomes a repeating event, so your phone reminds you even when PillSync is closed.
+                      </div>
+                    </div>
+                    <div className="reminder-actions">
+                      <button
+                        type="button"
+                        className="btn-pill-edit"
+                        disabled={activeMeds.length === 0}
+                        onClick={() => downloadFile("pillsync-medicines.ics", buildICS(activeMeds), "text/calendar")}
+                      >
+                        Download .ics
+                      </button>
+                    </div>
                   </div>
                 </div>
+              </>
+            )}
 
-                <div className="channel-row">
-                  <div className="channel-info">
-                    <strong>Google Calendar</strong>
-                    <div className="row-sub">
-                      Each medicine becomes a repeating event, so your phone reminds you even when PillSync is closed.
-                      Use “Add to Google Calendar” on a medicine card, or import every active medicine at once
-                      (Google Calendar → Settings → Import &amp; export).
-                    </div>
+            {activeNav === "scanner" && (
+              <div className="scanner-page">
+                <div className="card scanner-upload-card">
+                  <div className="scanner-heading">
+                    <h2>Prescription Scanner</h2>
+                    <p>Upload a printed prescription and let PillSync extract the medicine details using OCR.</p>
                   </div>
-                  <div className="reminder-actions">
+                  <div className="scanner-upload-area">
+                    <div className="scanner-icon">📄</div>
+                    <h3>Upload your prescription</h3>
+                    <p>Choose a JPG, PNG or WEBP image (maximum 10 MB).</p>
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      onChange={(e) => setSelectedPrescription(e.target.files?.[0] || null)}
+                    />
+                    {selectedPrescription && <p className="scanner-file-name">Selected: {selectedPrescription.name}</p>}
                     <button
                       type="button"
-                      className="btn-pill-edit"
-                      disabled={activeMeds.length === 0}
-                      onClick={() => downloadFile("pillsync-medicines.ics", buildICS(activeMeds), "text/calendar")}
+                      className="primary-btn"
+                      onClick={handleAnalyzePrescription}
+                      disabled={!selectedPrescription || ocrLoading}
                     >
-                      Download .ics
+                      {ocrLoading ? "Analyzing prescription..." : "Analyze Prescription"}
                     </button>
                   </div>
                 </div>
+
+                {ocrMedicines.length > 0 && (
+                  <div className="scanner-results">
+                    <div className="card">
+                      <h2>Extracted Medicines</h2>
+                      <p className="scanner-warning">
+                        ⚠️ OCR can misread medicine names, strengths and instructions. Please check and correct every field before continuing.
+                      </p>
+                      {ocrMedicines.map((medicine, index) => (
+                        <div className="scanner-medicine-card" key={index}>
+                          <h3>Medicine {index + 1}</h3>
+                          <div className="form-grid">
+                            <div>
+                              <label>Medicine Name</label>
+                              <input type="text" value={medicine.medicine_name} onChange={(e) => updateOcrMedicine(index, "medicine_name", e.target.value)} required />
+                            </div>
+                            <div>
+                              <label>Strength / Dosage</label>
+                              <input type="text" value={medicine.strength} placeholder="Check the prescription" onChange={(e) => updateOcrMedicine(index, "strength", e.target.value)} />
+                            </div>
+                            <div>
+                              <label>Medicine Form</label>
+                              <input type="text" value={medicine.form} placeholder="e.g. Tablet, Cream" onChange={(e) => updateOcrMedicine(index, "form", e.target.value)} />
+                            </div>
+                            <div>
+                              <label>Instructions (extracted text)</label>
+                              <textarea value={medicine.instructions} rows="3" onChange={(e) => updateOcrMedicine(index, "instructions", e.target.value)} />
+                            </div>
+                          </div>
+                          <p className="scanner-raw-details">Original OCR text: {medicine.raw_details || "Not available"}</p>
+                          <button type="button" className="primary-btn" disabled={!medicine.medicine_name.trim()} onClick={() => useOcrMedicine(medicine)}>
+                            Use These Details in Schedule Form
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {ocrText && (
+                  <div className="card scanner-raw-text">
+                    <details>
+                      <summary>View complete extracted prescription text</summary>
+                      <pre>{ocrText}</pre>
+                    </details>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* ---------- PRESCRIPTION SCANNER ---------- */}
-{activeNav === "scanner" && (
-  <div className="scanner-page">
-
-    <div className="card scanner-upload-card">
-      <div className="scanner-heading">
-        <h2>Prescription Scanner</h2>
-        <p>
-          Upload a printed prescription and let PillSync extract the
-          medicine details using OCR.
-        </p>
-      </div>
-
-      <div className="scanner-upload-area">
-        <div className="scanner-icon">📄</div>
-
-        <h3>Upload your prescription</h3>
-
-        <p>Choose a JPG, PNG or WEBP image (maximum 10 MB).</p>
-
-        <input
-          type="file"
-          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-          onChange={(e) =>
-            setSelectedPrescription(e.target.files?.[0] || null)
-          }
-        />
-
-        {selectedPrescription && (
-          <p className="scanner-file-name">
-            Selected: {selectedPrescription.name}
-          </p>
-        )}
-
-        <button
-          type="button"
-          className="primary-btn"
-          onClick={handleAnalyzePrescription}
-          disabled={!selectedPrescription || ocrLoading}
-        >
-          {ocrLoading ? "Analyzing prescription..." : "Analyze Prescription"}
-        </button>
-      </div>
-    </div>
-
-    {ocrMedicines.length > 0 && (
-      <div className="scanner-results">
-        <div className="card">
-          <h2>Extracted Medicines</h2>
-
-          <p className="scanner-warning">
-            ⚠️ OCR can misread medicine names, strengths and instructions.
-            Please check and correct every field before continuing.
-          </p>
-
-          {ocrMedicines.map((medicine, index) => (
-            <div className="scanner-medicine-card" key={index}>
-              <h3>Medicine {index + 1}</h3>
-
-              <div className="form-grid">
-                <div>
-                  <label>Medicine Name</label>
-                  <input
-                    type="text"
-                    value={medicine.medicine_name}
-                    onChange={(e) =>
-                      updateOcrMedicine(index, "medicine_name", e.target.value)
-                    }
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label>Strength / Dosage</label>
-                  <input
-                    type="text"
-                    value={medicine.strength}
-                    placeholder="Check the prescription"
-                    onChange={(e) =>
-                      updateOcrMedicine(index, "strength", e.target.value)
-                    }
-                  />
-                </div>
-
-                <div>
-                  <label>Medicine Form</label>
-                  <input
-                    type="text"
-                    value={medicine.form}
-                    placeholder="e.g. Tablet, Cream"
-                    onChange={(e) =>
-                      updateOcrMedicine(index, "form", e.target.value)
-                    }
-                  />
-                </div>
-
-                <div>
-                  <label>Instructions (extracted text)</label>
-                  <textarea
-                    value={medicine.instructions}
-                    rows="3"
-                    onChange={(e) =>
-                      updateOcrMedicine(index, "instructions", e.target.value)
-                    }
-                  />
-                </div>
-              </div>
-
-              <p className="scanner-raw-details">
-                Original OCR text: {medicine.raw_details || "Not available"}
-              </p>
-
-              <button
-                type="button"
-                className="primary-btn"
-                disabled={!medicine.medicine_name.trim()}
-                onClick={() => useOcrMedicine(medicine)}
-              >
-                Use These Details in Schedule Form
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-    )}
-
-    {ocrText && (
-      <div className="card scanner-raw-text">
-        <details>
-          <summary>View complete extracted prescription text</summary>
-          <pre>{ocrText}</pre>
-        </details>
-      </div>
-    )}
-
-  </div>
-)}
-
-            {/* ---------- PROFILE ---------- */}
             {activeNav === "profile" && (
               <div className="card" style={{ maxWidth: "560px" }}>
                 {isEditing ? (
@@ -1679,13 +1763,29 @@ if (currentUser && currentUser.role === "admin") {
                     <label>Full Name:</label>
                     <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} required />
                     <label>Role:</label>
-                    <select value={editRole} onChange={(e) => setEditRole(e.target.value)}>
-                      <option value="patient">Patient</option>
-                      <option value="caregiver">Caregiver</option>
-                      <option value="admin">Admin</option>
-                    </select>
+                    <input type="text" value={currentUser.role} disabled />
+                    {currentUser.role === "patient" && (
+                      <>
+                        <label>Date of Birth:</label>
+                        <input type="date" value={editDOB} onChange={(e) => setEditDOB(e.target.value)} />
+                        <label>Contact Number:</label>
+                        <input type="tel" value={editContact} onChange={(e) => setEditContact(e.target.value)} placeholder="Enter contact number" />
+                        <label>Medical Conditions:</label>
+                        <textarea value={editMedicalConditions} onChange={(e) => setEditMedicalConditions(e.target.value)} placeholder="e.g. Diabetes, Asthma, Hypertension" rows="3" />
+                      </>
+                    )}
                     <button type="submit">Save Changes</button>
-                    <button type="button" className="secondary-btn" onClick={() => setIsEditing(false)}>Cancel</button>
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() => {
+                        setIsEditing(false);
+                        setEditDOB(patientProfile?.date_of_birth || "");
+                        setEditContact(patientProfile?.contact_number || "");
+                      }}
+                    >
+                      Cancel
+                    </button>
                   </form>
                 ) : (
                   <div>
@@ -1693,7 +1793,25 @@ if (currentUser && currentUser.role === "admin") {
                     <p><strong>Full Name:</strong> {currentUser.full_name}</p>
                     <p><strong>Email:</strong> {currentUser.email}</p>
                     <p><strong>Role:</strong> {currentUser.role}</p>
-                    <button type="button" className="primary-btn" onClick={() => { setEditName(currentUser.full_name); setEditRole(currentUser.role); setIsEditing(true); }}>
+                    {currentUser.role === "patient" && (
+                      <>
+                        <p><strong>Date of Birth:</strong> {patientProfile?.date_of_birth || "Not added"}</p>
+                        <p><strong>Contact Number:</strong> {patientProfile?.contact_number || "Not added"}</p>
+                        <p><strong>Medical Conditions:</strong> {patientProfile?.medical_conditions || "Not added"}</p>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="primary-btn"
+                      onClick={() => {
+                        setEditName(currentUser.full_name);
+                        setEditRole(currentUser.role);
+                        setEditDOB(patientProfile?.date_of_birth || "");
+                        setEditContact(patientProfile?.contact_number || "");
+                        setEditMedicalConditions(patientProfile?.medical_conditions || "");
+                        setIsEditing(true);
+                      }}
+                    >
                       Edit Profile
                     </button>
                   </div>
@@ -1703,12 +1821,14 @@ if (currentUser && currentUser.role === "admin") {
           </main>
         </div>
 
+        {currentUser.role === "patient" && (
+          <ReminderCenter api={API_URL} user={currentUser} toast={showToast} onChange={reloadMedications} refreshKey={medications} />
+        )}
         {toastView}
       </div>
     );
   }
 
-  /* ======================= LANDING / AUTH VIEW ======================= */
   return (
     <div>
       <nav className="navbar">
@@ -1721,7 +1841,6 @@ if (currentUser && currentUser.role === "admin") {
           <span className="pill-tag">Smart healthcare assistant</span>
           <h1>
             Thoughtful care,
-
             <br />
             every moment.
           </h1>
@@ -1769,18 +1888,10 @@ if (currentUser && currentUser.role === "admin") {
 
         <div className="auth-card">
           <div className="tab-switcher">
-            <button
-              type="button"
-              className={`tab-btn ${!isRegistering ? "active" : ""}`}
-              onClick={() => setIsRegistering(false)}
-            >
+            <button type="button" className={`tab-btn ${!isRegistering ? "active" : ""}`} onClick={() => setIsRegistering(false)}>
               Sign In
             </button>
-            <button
-              type="button"
-              className={`tab-btn ${isRegistering ? "active" : ""}`}
-              onClick={() => setIsRegistering(true)}
-            >
+            <button type="button" className={`tab-btn ${isRegistering ? "active" : ""}`} onClick={() => setIsRegistering(true)}>
               Create Account
             </button>
           </div>
@@ -1789,13 +1900,7 @@ if (currentUser && currentUser.role === "admin") {
             {isRegistering && (
               <div>
                 <label>Full Name:</label>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  required
-                />
-
+                <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
                 <label>Role:</label>
                 <select value={role} onChange={(e) => setRole(e.target.value)}>
                   <option value="patient">Patient</option>
@@ -1806,42 +1911,203 @@ if (currentUser && currentUser.role === "admin") {
             )}
 
             <label>Email:</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
 
             <label>Password:</label>
             <div className="password-wrapper">
-              <input
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-              <button
-                type="button"
-                className="toggle-password"
-                onClick={() => setShowPassword(!showPassword)}
-              >
+              <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <button type="button" className="toggle-password" onClick={() => setShowPassword(!showPassword)}>
                 {showPassword ? "Hide" : "Show"}
               </button>
             </div>
 
             <button type="submit" disabled={loading}>
-              {loading
-                ? "Please wait..."
-                : isRegistering
-                ? "Create Account"
-                : "Sign In"}
+              {loading ? "Please wait..." : isRegistering ? "Create Account" : "Sign In"}
             </button>
           </form>
         </div>
       </div>
 
       {toastView}
+    </div>
+  );
+}
+
+export function StockRefillTrendCard({ meds, predictions, history, trendSeries }) {
+  const today = todayISO();
+
+  const stockItems = meds.map((m) => {
+    const pred = predictions?.[m.id] || {};
+    const avgDaily = Math.max(
+      0.25,
+      Number(pred.average_daily_consumption) ||
+        medSlots(m).reduce((sum, s) => sum + Math.max(1, Number(s.tablets_per_dose || 1)), 0)
+    );
+    const stock = Number(m.stock || 0);
+    const baseline = Math.max(stock, Number(pred.initial_stock || 0), 1);
+    const pct = Math.max(0, Math.min(100, Math.round((stock / baseline) * 100)));
+    const daysLeft =
+      pred.days_remaining != null
+        ? Math.max(0, Math.round(pred.days_remaining))
+        : Math.max(0, Math.round(stock / avgDaily));
+    const depletionISO =
+      pred.likely_runout_date || pred.recommended_refill_date || addDays(today, daysLeft);
+
+    const isLow = pct <= 25 || (daysLeft <= 3 && pct < 100);
+
+    return {
+      id: m.id,
+      name: m.name,
+      dosage: m.dosage,
+      stock,
+      baseline,
+      pct,
+      isLow,
+      daysLeft,
+      depletionLabel: new Date(depletionISO + "T00:00:00").toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "long",
+      }),
+    };
+  });
+
+  const points = Array.from({ length: 7 }, (_, idx) => {
+    const iso = addDays(today, idx - 6);
+    const backendItem = trendSeries?.find((item) => item.date === iso);
+    if (backendItem) {
+      return {
+        date: iso,
+        label: new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short" }),
+        tablets: Number(backendItem.tablets || 0),
+      };
+    }
+    let tablets = 0;
+    meds.forEach((m) => {
+      if (!isDueOn(m, iso)) return;
+      medSlots(m).forEach((slot) => {
+        if (doseStatusOn(m, iso, history, slot.id) === "Taken") {
+          tablets += Math.max(1, Number(slot.tablets_per_dose || m.tablets_per_dose || 1));
+        }
+      });
+    });
+    return {
+      date: iso,
+      label: new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short" }),
+      tablets,
+    };
+  });
+
+  const maxY = Math.max(3, ...points.map((p) => p.tablets));
+  const W = 560;
+  const H = 170;
+  const padX = 36;
+  const padY = 18;
+  const plotW = W - padX * 2;
+  const plotH = H - padY * 2;
+
+  const coords = points.map((p, i) => {
+    const x = padX + (points.length > 1 ? (i / (points.length - 1)) * plotW : plotW / 2);
+    const y = padY + plotH - (p.tablets / maxY) * plotH;
+    return { ...p, x, y };
+  });
+  const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"} ${c.x} ${c.y}`).join(" ");
+
+  return (
+    <div className="insight-stack">
+      <div className="insight-section">
+        <h3>1. Medicine stock level</h3>
+        <div className="card insight-card ref-card">
+          <h4>Medicine stock overview</h4>
+          {stockItems.length === 0 ? (
+            <p className="empty-note">No medicines to display stock for.</p>
+          ) : (
+            stockItems.map((item) => (
+              <div key={item.id} className="stock-overview-item">
+                <div className="stock-overview-top">
+                  <strong className="ref-med-title">{item.name}</strong>
+                  <span className={item.isLow ? "stock-qty-low" : "stock-qty-ok"}>
+                    {item.stock} / {item.baseline} tablets
+                  </span>
+                </div>
+                <div className="stock-meter-track">
+                  <div
+                    className={`stock-meter-fill ${item.isLow ? "low" : "ok"}`}
+                    style={{ width: `${item.pct}%` }}
+                  />
+                </div>
+                <div className="row-sub ref-sub">{item.pct}% stock remaining</div>
+              </div>
+            ))
+          )}
+          <div className="insight-footnote ref-footnote">Updated from current medication stock.</div>
+        </div>
+      </div>
+
+      <div className="insight-section">
+        <h3>2. Predicted refill dates</h3>
+        <div className="card insight-card ref-card">
+          <h4>Upcoming medicine refills</h4>
+          {stockItems.length === 0 ? (
+            <p className="empty-note">No upcoming refills scheduled.</p>
+          ) : (
+            stockItems.map((item) => (
+              <div key={item.id} className="refill-schedule-row ref-refill-row">
+                <div>
+                  <strong className="ref-med-title">{item.name}</strong>
+                  <div className="row-sub ref-sub">Predicted depletion: {item.depletionLabel}</div>
+                </div>
+                <span className={`days-left-pill ${item.daysLeft <= 3 ? "urgent" : "soon"}`}>
+                  {item.daysLeft} {item.daysLeft === 1 ? "day" : "days"} left
+                </span>
+              </div>
+            ))
+          )}
+          <div className="insight-footnote ref-footnote">Estimated from stock and daily dose schedule.</div>
+        </div>
+      </div>
+
+      <div className="insight-section">
+        <h3>3. Medicine consumption trend</h3>
+        <div className="row-sub" style={{ marginBottom: 10 }}>
+          Tablet consumption over seven days.
+        </div>
+        <div className="card insight-card ref-card">
+          <div className="trend-chart-wrap">
+            <div className="trend-y-axis">
+              <span>{maxY} tablets</span>
+              <span>{Math.max(1, Math.round(maxY / 2))} tablets</span>
+              <span>0 tablets</span>
+            </div>
+            <svg viewBox={`0 0 ${W} ${H}`} className="trend-svg" role="img" aria-label="7-day medicine consumption trend">
+              {[0, 0.5, 1].map((frac, idx) => {
+                const gy = padY + plotH * frac;
+                return (
+                  <line
+                    key={idx}
+                    x1={padX}
+                    x2={W - padX}
+                    y1={gy}
+                    y2={gy}
+                    stroke="rgba(42, 143, 148, 0.14)"
+                    strokeDasharray="3 3"
+                  />
+                );
+              })}
+              <path d={linePath} fill="none" stroke="#3b82d0" strokeWidth="2.5" />
+              {coords.map((c) => (
+                <g key={c.date}>
+                  <circle cx={c.x} cy={c.y} r="4" fill="#3b82d0">
+                    <title>{`${c.label} (${c.date}): ${c.tablets} tablet${c.tablets === 1 ? "" : "s"}`}</title>
+                  </circle>
+                  <text x={c.x} y={H - 2} textAnchor="middle" className="trend-x-label">
+                    {c.label}
+                  </text>
+                </g>
+              ))}
+            </svg>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

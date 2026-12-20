@@ -1,8 +1,9 @@
 import "./dashboards.css";
 import axios from "axios";
 import { useState, useEffect, useCallback } from "react";
+import { NotificationSettings, RefillDetails, usePredictions } from "./Reminders";
+import { StockRefillTrendCard } from "./App";
 
-/* ======================= shared bits ======================= */
 const ICONS = {
   home: "M3 11l9-8 9 8M5 10v10h14V10",
   users: "M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2M10 11a4 4 0 100-8 4 4 0 000 8zM21 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75",
@@ -33,7 +34,6 @@ const downloadCSV = (name, rows) => {
   URL.revokeObjectURL(url);
 };
 
-
 const downloadFile = (name, text, type) => {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
@@ -43,8 +43,12 @@ const downloadFile = (name, text, type) => {
   URL.revokeObjectURL(url);
 };
 
-/* ---------- schedule + Google Calendar helpers (same rules as the patient screen) ---------- */
 const SLOTS = ["Morning", "Noon", "Night"];
+const DEFAULT_SLOT_TIMES = {
+  Morning: "08:00 AM",
+  Noon: "12:30 PM",
+  Night: "08:00 PM",
+};
 const CATEGORIES = ["General", "Diabetes", "BP", "Thyroid", "Heart", "Vitamins"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const fmtISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -79,10 +83,44 @@ const isDueOn = (m, iso) => {
   if (f.type === "days") return f.days.includes(new Date(iso + "T00:00:00").getDay());
   return true;
 };
+
+const rawSlotsOf = (m) => {
+  if (Array.isArray(m?.schedules) && m.schedules.length > 0) {
+    return m.schedules.map((s) => ({
+      id: s.id ?? null,
+      timeSlot: s.timeSlot || "Morning",
+      scheduledTime: s.scheduledTime || DEFAULT_SLOT_TIMES[s.timeSlot] || "08:00 AM",
+      tablets_per_dose: Math.max(1, Number(s.tablets_per_dose ?? m.tablets_per_dose ?? 1)),
+    }));
+  }
+  return [
+    {
+      id: null,
+      timeSlot: m?.timeSlot || "Morning",
+      scheduledTime: m?.scheduledTime || "08:00 AM",
+      tablets_per_dose: Math.max(1, Number(m?.tablets_per_dose ?? 1)),
+    },
+  ];
+};
+
+const activeSlotsFromForm = (v) => {
+  const selected = v.selectedSlots && v.selectedSlots.length > 0 ? v.selectedSlots : ["Morning"];
+  return SLOTS.filter((slot) => selected.includes(slot)).map((slot) => {
+    const cfg = v.slotConfigs?.[slot] || {};
+    return {
+      id: cfg.id ?? null,
+      timeSlot: slot,
+      scheduledTime: cfg.scheduledTime || DEFAULT_SLOT_TIMES[slot],
+      tablets_per_dose: Math.max(1, Number(cfg.tablets_per_dose || v.tabletsPerDose || 1)),
+    };
+  });
+};
+
 const countDoses = (m, fromISO, toISO) => {
   let n = 0;
+  const slotsCount = Math.max(1, rawSlotsOf(m).length);
   const span = Math.min(daysBetween(fromISO, toISO), 4000);
-  for (let i = 0; i <= span; i++) if (isDueOn(m, addDays(fromISO, i))) n++;
+  for (let i = 0; i <= span; i++) if (isDueOn(m, addDays(fromISO, i))) n += slotsCount;
   return n;
 };
 const endDateOf = (m) => {
@@ -105,8 +143,9 @@ const suggestStock = (v) => {
   const today = todayISO();
   const days = v.ongoing ? 30 : courseDays(v, today);
   const tmp = { frequency: buildFreq(v.freqType, v.weekdays), startDate: today, durationDays: v.ongoing ? null : days };
+  const perDay = activeSlotsFromForm(v).reduce((acc, s) => acc + Math.max(1, Number(s.tablets_per_dose || 1)), 0);
   let n = 0;
-  for (let i = 0; i < days; i++) if (isDueOn(tmp, addDays(today, i))) n++;
+  for (let i = 0; i < days; i++) if (isDueOn(tmp, addDays(today, i))) n += perDay;
   return n;
 };
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -127,15 +166,16 @@ const rruleFor = (m) => {
   if (f.type === "days") return `FREQ=WEEKLY;BYDAY=${f.days.map((d) => ["SU", "MO", "TU", "WE", "TH", "FR", "SA"][d]).join(",")}${count}`;
   return `FREQ=DAILY${count}`;
 };
-// m = the "raw" medicine object (name, dosage, scheduledTime, frequency, startDate, durationDays ...)
 const gcalLink = (m) => {
   const d = firstDoseDate(m);
-  const s = parseMins(m.scheduledTime);
+  const firstSlot = rawSlotsOf(m)[0];
+  const s = parseMins(firstSlot?.scheduledTime || m.scheduledTime);
+  const slotDesc = rawSlotsOf(m).map((sl) => `${sl.timeSlot} (${sl.scheduledTime}, ${sl.tablets_per_dose} tab)`).join(" · ");
   const params = new URLSearchParams({
     action: "TEMPLATE",
     text: `💊 ${m.name} (${m.dosage})`,
     dates: `${stamp(d, s)}/${stamp(d, Math.min(s + 15, 1439))}`,
-    details: `${m.instructions || ""}\nCategory: ${m.category}\nAdded from PillSync`,
+    details: `${m.instructions || ""}\nSlots: ${slotDesc}\nCategory: ${m.category}\nAdded from PillSync`,
     recur: `RRULE:${rruleFor(m)}`,
     ctz: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
@@ -146,30 +186,86 @@ const buildICS = (meds) => {
   const now = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   meds.forEach((m) => {
     const d = firstDoseDate(m);
-    const s = parseMins(m.scheduledTime);
-    lines.push(
-      "BEGIN:VEVENT", `UID:pillsync-${m.id}@pillsync.local`, `DTSTAMP:${now}`,
-      `DTSTART:${stamp(d, s)}`, `DTEND:${stamp(d, Math.min(s + 15, 1439))}`, `RRULE:${rruleFor(m)}`,
-      `SUMMARY:💊 ${m.name} (${m.dosage})`, `DESCRIPTION:${(m.instructions || "").replace(/[\n,;]/g, " ")}`,
-      "BEGIN:VALARM", "TRIGGER:PT0M", "ACTION:DISPLAY", "DESCRIPTION:Time to take the medicine", "END:VALARM", "END:VEVENT"
-    );
+    rawSlotsOf(m).forEach((slot, idx) => {
+      const s = parseMins(slot.scheduledTime);
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:pillsync-${m.id}-${slot.id || idx}@pillsync.local`,
+        `DTSTAMP:${now}`,
+        `DTSTART:${stamp(d, s)}`,
+        `DTEND:${stamp(d, Math.min(s + 15, 1439))}`,
+        `RRULE:${rruleFor(m)}`,
+        `SUMMARY:💊 ${m.name} (${m.dosage}) · ${slot.timeSlot}`,
+        `DESCRIPTION:${(m.instructions || "").replace(/[\n,;]/g, " ")} (${slot.tablets_per_dose} tab)`,
+        "BEGIN:VALARM",
+        "TRIGGER:PT0M",
+        "ACTION:DISPLAY",
+        "DESCRIPTION:Time to take the medicine",
+        "END:VALARM",
+        "END:VEVENT"
+      );
+    });
   });
   lines.push("END:VCALENDAR");
   return lines.join("\r\n");
 };
 
 const blankMed = () => ({
-  name: "", dosage: "", category: "General", timeSlot: "Morning", scheduledTime: "08:00 AM",
-  freqType: "daily", weekdays: [], duration: "7", unit: "days", ongoing: false, stock: "7",
-  startDate: todayISO(), instructions: "",
+  name: "",
+  dosage: "",
+  tabletsPerDose: "1",
+  category: "General",
+  selectedSlots: ["Morning"],
+  slotConfigs: {
+    Morning: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Morning, tablets_per_dose: "1" },
+    Noon: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Noon, tablets_per_dose: "1" },
+    Night: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Night, tablets_per_dose: "1" },
+  },
+  freqType: "daily",
+  weekdays: [],
+  duration: "7",
+  unit: "days",
+  ongoing: false,
+  stock: "7",
+  startDate: todayISO(),
+  instructions: "",
 });
-const medToForm = (m) => ({
-  name: m.name, dosage: m.dosage, category: m.category, timeSlot: m.timeSlot, scheduledTime: m.scheduledTime,
-  freqType: parseFreq(m.frequency).type, weekdays: parseFreq(m.frequency).days, stock: String(m.stock),
-  duration: m.durationDays ? String(m.durationDays % 7 === 0 ? m.durationDays / 7 : m.durationDays) : "7",
-  unit: m.durationDays && m.durationDays % 7 === 0 ? "weeks" : "days",
-  ongoing: !(m.durationDays && m.startDate), startDate: m.startDate || todayISO(), instructions: m.instructions || "",
-});
+
+const medToForm = (m) => {
+  const existing = rawSlotsOf(m);
+  const selectedSlots = existing.map((s) => s.timeSlot);
+  const slotConfigs = {
+    Morning: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Morning, tablets_per_dose: "1" },
+    Noon: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Noon, tablets_per_dose: "1" },
+    Night: { id: null, scheduledTime: DEFAULT_SLOT_TIMES.Night, tablets_per_dose: "1" },
+  };
+  existing.forEach((s) => {
+    const slot = SLOTS.includes(s.timeSlot) ? s.timeSlot : "Morning";
+    slotConfigs[slot] = {
+      id: s.id ?? null,
+      scheduledTime: s.scheduledTime || DEFAULT_SLOT_TIMES[slot],
+      tablets_per_dose: String(Math.max(1, Number(s.tablets_per_dose || 1))),
+    };
+  });
+  const active = selectedSlots.length ? selectedSlots : ["Morning"];
+
+  return {
+    name: m.name,
+    dosage: m.dosage,
+    category: m.category,
+    selectedSlots: active,
+    slotConfigs,
+    freqType: parseFreq(m.frequency).type,
+    weekdays: parseFreq(m.frequency).days,
+    stock: String(m.stock),
+    duration: m.durationDays ? String(m.durationDays % 7 === 0 ? m.durationDays / 7 : m.durationDays) : "7",
+    unit: m.durationDays && m.durationDays % 7 === 0 ? "weeks" : "days",
+    tabletsPerDose: String(slotConfigs[active[0]]?.tablets_per_dose || m.tablets_per_dose || 1),
+    ongoing: !(m.durationDays && m.startDate),
+    startDate: m.startDate || todayISO(),
+    instructions: m.instructions || "",
+  };
+};
 
 function TimeField({ value, onChange }) {
   const match = /(\d+):(\d+)\s*(AM|PM)/i.exec(value || "");
@@ -194,31 +290,84 @@ function TimeField({ value, onChange }) {
   );
 }
 
-// Add / edit form for one medicine. onSubmit(payload, addToGoogleCalendar)
 function MedForm({ initial, isNew, submitLabel, onSubmit, onCancel, toast }) {
   const [v, setV] = useState(initial);
   const [gcal, setGcal] = useState(false);
   const field = (p) => setV((cur) => ({ ...cur, ...p }));
-  // New medicines re-suggest the stock when the schedule changes; edits keep the number as typed
   const sched = (p) =>
     setV((cur) => {
       const n = { ...cur, ...p };
       if (isNew && !("stock" in p)) n.stock = String(suggestStock(n));
       return n;
     });
+
+  const selected = v.selectedSlots || ["Morning"];
+  const configs = v.slotConfigs || {};
+
+  const toggleSlot = (slot) => {
+    const exists = selected.includes(slot);
+    if (exists) {
+      if (selected.length === 1) {
+        toast("Keep at least one time slot selected", "error");
+        return;
+      }
+      sched({ selectedSlots: selected.filter((s) => s !== slot) });
+    } else {
+      const nextSelected = SLOTS.filter((s) => selected.includes(s) || s === slot);
+      const nextConfigs = {
+        ...configs,
+        [slot]: {
+          id: configs[slot]?.id ?? null,
+          scheduledTime: configs[slot]?.scheduledTime || DEFAULT_SLOT_TIMES[slot],
+          tablets_per_dose: configs[slot]?.tablets_per_dose || v.tabletsPerDose || "1",
+        },
+      };
+      sched({ selectedSlots: nextSelected, slotConfigs: nextConfigs });
+    }
+  };
+
+  const updateSlotCfg = (slot, patch) => {
+    const cur = configs[slot] || {
+      id: null,
+      scheduledTime: DEFAULT_SLOT_TIMES[slot],
+      tablets_per_dose: v.tabletsPerDose || "1",
+    };
+    const nextConfigs = { ...configs, [slot]: { ...cur, ...patch } };
+    const firstSlot = SLOTS.find((s) => selected.includes(s)) || "Morning";
+    sched({
+      slotConfigs: nextConfigs,
+      tabletsPerDose: String(nextConfigs[firstSlot]?.tablets_per_dose || v.tabletsPerDose || "1"),
+    });
+  };
+
   const suggestion = suggestStock(v);
+  const perDay = activeSlotsFromForm(v).reduce((acc, s) => acc + Math.max(1, Number(s.tablets_per_dose || 1)), 0);
 
   const submit = (e) => {
     e.preventDefault();
+    const chosenSlots = activeSlotsFromForm(v);
+    if (chosenSlots.length === 0) {
+      toast("Select at least one time slot (Morning, Noon, or Night)", "error");
+      return;
+    }
     if (v.freqType === "days" && v.weekdays.length === 0) {
       toast("Pick at least one day of the week", "error");
       return;
     }
     onSubmit(
       {
-        name: v.name, dosage: v.dosage, category: v.category, timeSlot: v.timeSlot, scheduledTime: v.scheduledTime,
-        instructions: v.instructions || "As prescribed", frequency: buildFreq(v.freqType, v.weekdays),
-        stock: Number(v.stock), durationDays: v.ongoing ? null : courseDays(v, v.startDate), startDate: v.startDate,
+        name: v.name,
+        dosage: v.dosage,
+        timeSlot: chosenSlots[0].timeSlot,
+        scheduledTime: chosenSlots[0].scheduledTime,
+        tablets_per_dose: chosenSlots[0].tablets_per_dose,
+        schedules: chosenSlots,
+        category: v.category,
+        instructions: v.instructions || "As prescribed",
+        frequency: buildFreq(v.freqType, v.weekdays),
+        stock: Number(v.stock),
+        durationDays: v.ongoing ? null : courseDays(v, v.startDate),
+        startDate: v.startDate,
       },
       gcal
     );
@@ -233,11 +382,6 @@ function MedForm({ initial, isNew, submitLabel, onSubmit, onCancel, toast }) {
           <label>Category:</label>
           <select value={v.category} onChange={(e) => field({ category: e.target.value })}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
         </div>
-        <div>
-          <label>Time Slot:</label>
-          <select value={v.timeSlot} onChange={(e) => field({ timeSlot: e.target.value })}>{SLOTS.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-        </div>
-        <div><label>Time:</label><TimeField value={v.scheduledTime} onChange={(t) => field({ scheduledTime: t })} /></div>
         <div>
           <label>How often:</label>
           <select value={v.freqType} onChange={(e) => sched({ freqType: e.target.value })}>
@@ -256,6 +400,49 @@ function MedForm({ initial, isNew, submitLabel, onSubmit, onCancel, toast }) {
             </div>
           )}
         </div>
+
+        <div style={{ gridColumn: "1 / -1" }}>
+          <label>Time Slots (pick Morning, Noon, Night in any combination):</label>
+          <div className="chip-row" style={{ marginBottom: "10px" }}>
+            {SLOTS.map((slot) => {
+              const active = selected.includes(slot);
+              return (
+                <button key={slot} type="button" className={`chip ${active ? "active" : ""}`} onClick={() => toggleSlot(slot)}>
+                  {active ? `✓ ${slot}` : slot}
+                </button>
+              );
+            })}
+          </div>
+          <div className="form-grid">
+            {SLOTS.filter((slot) => selected.includes(slot)).map((slot) => {
+              const cfg = configs[slot] || {
+                scheduledTime: DEFAULT_SLOT_TIMES[slot],
+                tablets_per_dose: v.tabletsPerDose || "1",
+              };
+              return (
+                <div key={slot} className="card" style={{ padding: "14px 16px", marginBottom: "14px" }}>
+                  <strong>{slot} Schedule</strong>
+                  <div style={{ marginTop: "8px" }}>
+                    <label style={{ marginTop: 0 }}>Time:</label>
+                    <TimeField value={cfg.scheduledTime} onChange={(t) => updateSlotCfg(slot, { scheduledTime: t })} />
+                  </div>
+                  <div style={{ marginTop: "8px" }}>
+                    <label style={{ marginTop: 0 }}>Tablets for {slot}:</label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={cfg.tablets_per_dose}
+                      onChange={(e) => updateSlotCfg(slot, { tablets_per_dose: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         <div>
           <label>Course length:</label>
           <div className="duration-row">
@@ -276,7 +463,8 @@ function MedForm({ initial, isNew, submitLabel, onSubmit, onCancel, toast }) {
           <label>Tablets in hand:</label>
           <input type="number" min="0" value={v.stock} onChange={(e) => sched({ stock: e.target.value })} required />
           <div className="row-sub" style={{ marginTop: "6px" }}>
-            Suggested: {suggestion} tablet{suggestion === 1 ? "" : "s"} {v.ongoing ? "for about a month" : "for the full course"}
+            Total per scheduled day: {perDay} tablet{perDay === 1 ? "" : "s"} · Suggested: {suggestion} tablet{suggestion === 1 ? "" : "s"}{" "}
+            {v.ongoing ? "for about a month" : "for the full course"}
             {String(suggestion) !== String(v.stock) && (
               <button type="button" className="chip" style={{ marginLeft: "8px" }} onClick={() => sched({ stock: String(suggestion) })}>Use</button>
             )}
@@ -393,7 +581,6 @@ function Shell({ logo, user, nav, page, setPage, onLogout, title, sub, children 
 
 const alertClass = { high: "error", medium: "warn", low: "info" };
 
-/* ======================= CAREGIVER DASHBOARD ======================= */
 function DoseRow({ d, onMark }) {
   return (
     <div className="reminder-row">
@@ -404,14 +591,14 @@ function DoseRow({ d, onMark }) {
       </div>
       {onMark ? (
         <div className="reminder-actions">
-          <button type="button" className={`btn-pill-taken ${d.status === "Taken" ? "done" : ""}`} onClick={() => onMark(d.medication_id, "Taken")}>
+          <button type="button" className={`btn-pill-taken ${d.status === "Taken" ? "done" : ""}`} onClick={() => onMark(d.medication_id, "Taken", d.schedule_id)}>
             {d.status === "Taken" ? "✓ Taken" : "Mark Taken"}
           </button>
-          <button type="button" className={`btn-pill-missed ${d.status === "Missed" ? "done" : ""}`} onClick={() => onMark(d.medication_id, "Missed")}>
+          <button type="button" className={`btn-pill-missed ${d.status === "Missed" ? "done" : ""}`} onClick={() => onMark(d.medication_id, "Missed", d.schedule_id)}>
             {d.status === "Missed" ? "✗ Missed" : "Missed"}
           </button>
           {d.status !== "Pending" && (
-            <button type="button" className="btn-pill-skip" onClick={() => onMark(d.medication_id, "Pending")}>Clear</button>
+            <button type="button" className="btn-pill-skip" onClick={() => onMark(d.medication_id, "Pending", d.schedule_id)}>Clear</button>
           )}
         </div>
       ) : (
@@ -427,6 +614,11 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
   const [failed, setFailed] = useState(false);
   const [sel, setSel] = useState(null);
   const [filter, setFilter] = useState("all");
+  const predictions = usePredictions(api, user, patients);
+
+  const [caregiverProfile, setCaregiverProfile] = useState({ contact_number: "", details: "" });
+  const [editCaregiverProfile, setEditCaregiverProfile] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -444,38 +636,90 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
     return () => clearInterval(t);
   }, [load]);
 
-  const mark = async (id, status) => {
+  const loadCaregiverProfile = useCallback(async () => {
     try {
-      await axios.patch(`${api}/medications/${id}/status`, { status });
-      toast(status === "Taken" ? "Dose marked as Taken!" : status === "Missed" ? "Dose marked as Missed" : "Status cleared", status === "Missed" ? "error" : "success");
-      load();
-    } catch {
-      toast("Failed to update status", "error");
+      setProfileLoading(true);
+      const res = await axios.get(`${api}/caregiver/profile`, authCfg(user));
+      setCaregiverProfile({
+        contact_number: res.data.contact_number || "",
+        details: res.data.details || "",
+      });
+    } catch (err) {
+      toast(errMsg(err, "Could not load caregiver profile"), "error");
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [api, user, toast]);
+
+  useEffect(() => {
+    if (page === "profile") loadCaregiverProfile();
+  }, [page, loadCaregiverProfile]);
+
+  const saveCaregiverProfile = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await axios.put(`${api}/caregiver/profile`, caregiverProfile, authCfg(user));
+      setCaregiverProfile({
+        contact_number: res.data.contact_number || "",
+        details: res.data.details || "",
+      });
+      setEditCaregiverProfile(false);
+      toast("Caregiver profile updated!");
+    } catch (err) {
+      toast(errMsg(err, "Failed to update caregiver profile"), "error");
     }
   };
 
-  // Editing patient info / medicines
+  const mark = async (id, status, scheduleId = null) => {
+    try {
+      const body = scheduleId ? { status, schedule_id: scheduleId } : { status };
+      await axios.patch(`${api}/medications/${id}/status`, body, authCfg(user));
+      toast(
+        status === "Taken"
+          ? "Dose marked as Taken!"
+          : status === "Missed"
+          ? "Dose marked as Missed"
+          : "Status cleared",
+        status === "Missed" ? "error" : "success"
+      );
+      load();
+    } catch (err) {
+      console.error("Status update error:", err.response?.data || err);
+      toast(errMsg(err, "Failed to update status"), "error");
+    }
+  };
+
   const [editInfo, setEditInfo] = useState(false);
   const [info, setInfo] = useState({});
-  const [medForm, setMedForm] = useState(null); // null | "new" | medication id
+  const [medForm, setMedForm] = useState(null);
   useEffect(() => {
     setEditInfo(false);
     setMedForm(null);
   }, [sel, page]);
 
   const startEditInfo = (p) => {
-    setInfo({ full_name: p.full_name, age: p.age ?? "", medical_conditions: p.medical_conditions || "", emergency_contact: p.emergency_contact || "" });
+    setInfo({
+      full_name: p.full_name,
+      age: p.age ?? "",
+      medical_conditions: p.medical_conditions || "",
+      emergency_contact: p.emergency_contact || "",
+    });
     setEditInfo(true);
   };
+
   const saveInfo = async (e, pid) => {
     e.preventDefault();
     try {
-      await axios.put(`${api}/caregiver/patients/${pid}/info`, {
-        full_name: info.full_name,
-        age: info.age === "" ? null : Number(info.age),
-        medical_conditions: info.medical_conditions,
-        emergency_contact: info.emergency_contact,
-      }, authCfg(user));
+      await axios.put(
+        `${api}/caregiver/patients/${pid}/info`,
+        {
+          full_name: info.full_name,
+          age: info.age === "" ? null : Number(info.age),
+          medical_conditions: info.medical_conditions,
+          emergency_contact: info.emergency_contact,
+        },
+        authCfg(user)
+      );
       toast("Patient info updated!");
       setEditInfo(false);
       load();
@@ -483,8 +727,8 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
       toast(errMsg(err, "Failed to update info"), "error");
     }
   };
+
   const addMed = async (pid, payload, gcal) => {
-    // open the tab inside the click so the browser doesn't block it; it is filled in after saving
     const popup = gcal ? window.open("", "_blank") : null;
     try {
       const res = await axios.post(`${api}/caregiver/patients/${pid}/medications`, payload, authCfg(user));
@@ -497,6 +741,7 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
       toast(errMsg(err, "Failed to add medicine"), "error");
     }
   };
+
   const saveMed = async (id, payload) => {
     try {
       const res = await axios.put(`${api}/caregiver/medications/${id}`, payload, authCfg(user));
@@ -507,6 +752,7 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
       toast(errMsg(err, "Failed to update medicine"), "error");
     }
   };
+
   const removeMed = async (m) => {
     if (!window.confirm(`Remove ${m.name}?`)) return;
     try {
@@ -517,6 +763,7 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
       toast(errMsg(err, "Failed to remove medicine"), "error");
     }
   };
+
   const refillMed = async (m) => {
     const input = window.prompt(`How many tablets were added for ${m.name}?`, "10");
     if (input === null) return;
@@ -552,6 +799,7 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
     patients: ["Patients", "Today's doses, medicines and stock for each patient."],
     alerts: ["Alerts", "Missed or overdue doses, low stock and ending courses."],
     reports: ["Reports", "Seven-day adherence for each patient."],
+    profile: ["My Profile", "Manage your caregiver contact details."],
   };
 
   const openPatient = (id) => { setSel(id); setPage("patients"); };
@@ -573,14 +821,13 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
         ["patients", "Patients", "users"],
         ["alerts", "Alerts", "alert", urgent],
         ["reports", "Reports", "chart"],
+        ["profile", "My Profile", "user"],
       ]}
     >
       {failed && !patients && <div className="card"><p className="empty-note">Could not load your patients. Check that the backend is running, then log in again.</p></div>}
       {!patients && !failed && <p className="empty-note">Loading…</p>}
-
       {patients && list.length === 0 && emptyNote}
 
-      {/* ---------- OVERVIEW ---------- */}
       {patients && list.length > 0 && page === "overview" && (
         <>
           <div className="stats-grid">
@@ -635,7 +882,6 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
         </>
       )}
 
-      {/* ---------- PATIENTS ---------- */}
       {patients && current && page === "patients" && (() => {
         const activeMeds = current.medications.filter((m) => !m.course.completed);
         const firstName = current.full_name.split(" ")[0];
@@ -654,7 +900,6 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
             </div>
 
             <div>
-              {/* Patient info */}
               <div className="card">
                 {editInfo ? (
                   <form onSubmit={(e) => saveInfo(e, current.patient_id)}>
@@ -687,14 +932,12 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
                 )}
               </div>
 
-              {/* Today's doses */}
               <div className="card">
                 <h2>Today's doses</h2>
                 {current.today.length === 0 && <p className="empty-note">No doses due today.</p>}
-                {current.today.map((d) => <DoseRow key={d.medication_id} d={d} onMark={mark} />)}
+                {current.today.map((d, idx) => <DoseRow key={`${d.medication_id}-${d.schedule_id || idx}`} d={d} onMark={mark} />)}
               </div>
 
-              {/* Medicines */}
               <div className="card">
                 <div className="card-header">
                   <h2>Medicines</h2>
@@ -719,8 +962,9 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
 
                 {current.medications.length === 0 && medForm !== "new" && <p className="empty-note">No medicines added yet.</p>}
                 <div className="med-grid">
-                  {current.medications.map((m) =>
-                    medForm === m.medication_id ? (
+                  {current.medications.map((m) => {
+                    const slotDetails = rawSlotsOf(m.raw).map((s) => `${s.timeSlot} (${s.scheduledTime}, ${s.tablets_per_dose} tab)`).join(" · ");
+                    return medForm === m.medication_id ? (
                       <div key={m.medication_id} className="card med-card editing" style={{ boxShadow: "none" }}>
                         <h2>Edit medicine</h2>
                         <MedForm key={m.medication_id} initial={medToForm(m.raw)} submitLabel="Save changes" toast={toast}
@@ -732,7 +976,7 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
                           <h2>{m.medicine_name}</h2>
                           <span className="category-tag">{m.category}</span>
                         </div>
-                        <div className="row-sub">{m.dosage} · {m.time_slot} · {m.scheduled_time}</div>
+                        <div className="row-sub">{m.dosage} · {slotDetails}</div>
                         <div className="row-sub">{m.frequency}</div>
                         <div className="stock-line">
                           <span>Course</span>
@@ -740,8 +984,9 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
                         </div>
                         <div className="stock-line">
                           <span>Tablets in hand</span>
-                          <span>{m.stock} {m.needs_refill && <span className="low-stock">Refill</span>}</span>
+                          <span>{m.stock} {(predictions[m.medication_id]?.refill_needed ?? m.needs_refill) && <span className="low-stock">Refill</span>}</span>
                         </div>
+                        <RefillDetails p={predictions[m.medication_id]} />
                         <div className="reminder-actions" style={{ marginTop: "16px", flexWrap: "wrap" }}>
                           <button type="button" className="btn-pill-edit" onClick={() => setMedForm(m.medication_id)}>Edit</button>
                           <button type="button" className="btn-pill-edit" onClick={() => refillMed(m.raw)}>+ Refill</button>
@@ -751,8 +996,8 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
                           <button type="button" className="btn-pill-missed" onClick={() => removeMed(m.raw)}>Remove</button>
                         </div>
                       </div>
-                    )
-                  )}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -760,7 +1005,6 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
         );
       })()}
 
-      {/* ---------- ALERTS ---------- */}
       {patients && list.length > 0 && page === "alerts" && (
         <div className="card">
           <div className="filter-row">
@@ -778,7 +1022,6 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
         </div>
       )}
 
-      {/* ---------- REPORTS ---------- */}
       {patients && list.length > 0 && page === "reports" && (
         <>
           <div className="card">
@@ -807,11 +1050,58 @@ export function CaregiverDashboard({ user, api, logo, onLogout, toast }) {
           ))}
         </>
       )}
+
+      {page === "profile" && (
+        <div className="card">
+          {profileLoading ? (
+            <p className="empty-note">Loading profile...</p>
+          ) : editCaregiverProfile ? (
+            <form onSubmit={saveCaregiverProfile}>
+              <h2>Edit my profile</h2>
+              <div className="form-grid">
+                <div>
+                  <label>Contact number:</label>
+                  <input
+                    type="tel"
+                    value={caregiverProfile.contact_number}
+                    onChange={(e) => setCaregiverProfile({ ...caregiverProfile, contact_number: e.target.value })}
+                    placeholder="Enter your contact number"
+                  />
+                </div>
+                <div>
+                  <label>Relationship with patient:</label>
+                  <input
+                    type="text"
+                    value={caregiverProfile.details}
+                    onChange={(e) => setCaregiverProfile({ ...caregiverProfile, details: e.target.value })}
+                    placeholder="e.g. Parent, Spouse, Child, Guardian"
+                  />
+                </div>
+              </div>
+              <button type="submit">Save changes</button>
+              <button type="button" className="secondary-btn" onClick={() => setEditCaregiverProfile(false)}>Cancel</button>
+            </form>
+          ) : (
+            <>
+              <div className="card-header">
+                <h2>My Profile</h2>
+                <button type="button" className="btn-pill-edit" onClick={() => setEditCaregiverProfile(true)}>Edit profile</button>
+              </div>
+              <div className="info-grid">
+                <div><small>Full name</small><span>{user.full_name}</span></div>
+                <div><small>Email</small><span>{user.email}</span></div>
+                <div><small>Contact number</small><span>{caregiverProfile.contact_number || "Not set"}</span></div>
+                <div><small>Relationship with patient</small><span>{caregiverProfile.details || "Not set"}</span></div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {page === "profile" && <NotificationSettings api={api} user={user} toast={toast} />}
     </Shell>
   );
 }
 
-/* ======================= ADMIN DASHBOARD ======================= */
 export function AdminDashboard({ user, api, logo, onLogout, toast }) {
   const [page, setPage] = useState("overview");
   const [stats, setStats] = useState(null);
@@ -849,7 +1139,6 @@ export function AdminDashboard({ user, api, logo, onLogout, toast }) {
     loadAll();
   }, [loadAll]);
 
-  // Adherence tab: reload whenever it is opened or the period changes
   useEffect(() => {
     if (page !== "adherence") return;
     axios
@@ -937,7 +1226,6 @@ export function AdminDashboard({ user, api, logo, onLogout, toast }) {
       {failed && !stats && <div className="card"><p className="empty-note">Could not load admin data. Check that the backend is running and that you're logged in as an admin.</p></div>}
       {!stats && !failed && <p className="empty-note">Loading…</p>}
 
-      {/* ---------- OVERVIEW ---------- */}
       {stats && page === "overview" && (
         <>
           <div className="stats-grid">
@@ -992,7 +1280,6 @@ export function AdminDashboard({ user, api, logo, onLogout, toast }) {
         </>
       )}
 
-      {/* ---------- USERS ---------- */}
       {stats && page === "users" && (
         <div className="card">
           <div className="toolbar">
@@ -1040,7 +1327,6 @@ export function AdminDashboard({ user, api, logo, onLogout, toast }) {
         </div>
       )}
 
-      {/* ---------- CARE LINKS ---------- */}
       {stats && page === "links" && (
         <>
           <div className="card">
@@ -1083,7 +1369,6 @@ export function AdminDashboard({ user, api, logo, onLogout, toast }) {
         </>
       )}
 
-      {/* ---------- ADHERENCE ---------- */}
       {stats && page === "adherence" && (
         <>
           <div className="filter-row">
@@ -1176,7 +1461,6 @@ export function AdminDashboard({ user, api, logo, onLogout, toast }) {
         </>
       )}
 
-      {/* ---------- ACTIVITY ---------- */}
       {stats && page === "activity" && (
         <div className="card">
           <div className="card-header">

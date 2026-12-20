@@ -1,5 +1,7 @@
 from pydantic import BaseModel, EmailStr
 from typing import Optional
+from datetime import date
+
 
 # --- User Registration & Output ---
 class UserCreate(BaseModel):
@@ -32,10 +34,14 @@ class Token(BaseModel):
 
 
 # --- Patient Profile ---
+
 class ProfileUpdate(BaseModel):
     age: Optional[int] = None
     medical_conditions: Optional[str] = None
     emergency_contact: Optional[str] = None
+    date_of_birth: Optional[date] = None
+    contact_number: Optional[str] = None
+
 
 class ProfileResponse(BaseModel):
     id: int
@@ -43,9 +49,24 @@ class ProfileResponse(BaseModel):
     age: Optional[int]
     medical_conditions: Optional[str]
     emergency_contact: Optional[str]
+    date_of_birth: Optional[date]
+    contact_number: Optional[str]
 
     class Config:
         from_attributes = True
-        
+
 class CaregiverLinkCreate(BaseModel):
     caregiver_email: EmailStr
+class CaregiverProfileUpdate(BaseModel):
+    contact_number: Optional[str] = None
+    details: Optional[str] = None
+
+
+class CaregiverProfileResponse(BaseModel):
+    id: int
+    user_id: int
+    contact_number: Optional[str]
+    details: Optional[str]
+
+    class Config:
+        from_attributes = True
