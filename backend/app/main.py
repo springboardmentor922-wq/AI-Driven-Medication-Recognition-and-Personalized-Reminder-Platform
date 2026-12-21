@@ -17,8 +17,9 @@ from PIL import Image, ImageOps, ImageEnhance
 from fastapi import UploadFile, File
 import pytesseract
 
-pytesseract.pytesseract.tesseract_cmd = (
-    r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+pytesseract.pytesseract.tesseract_cmd = os.getenv(
+    "TESSERACT_CMD",
+    "tesseract"
 )
 
 NEW_MED_COLUMNS = {
@@ -1137,8 +1138,21 @@ async def analyze_prescription(
         image = ImageOps.autocontrast(image)
         image = ImageEnhance.Contrast(image).enhance(1.5)
 
-        extracted_text = pytesseract.image_to_string(image, lang="eng", config="--oem 3 --psm 3")
-        ocr_data = pytesseract.image_to_data(image, lang="eng", config="--oem 3 --psm 3", output_type=pytesseract.Output.DICT)
+        try:
+           extracted_text = pytesseract.image_to_string(
+               image, lang="eng", config="--oem 3 --psm 3"
+           )
+           ocr_data = pytesseract.image_to_data(
+               image,
+               lang="eng",
+               config="--oem 3 --psm 3",
+               output_type=pytesseract.Output.DICT
+            )
+      except pytesseract.TesseractNotFoundError:
+          raise HTTPException(
+              status_code=503,
+              detail="OCR is unavailable on the server."
+            )
         ocr_words = []
         for i in range(len(ocr_data["text"])):
             word = ocr_data["text"][i].strip()
