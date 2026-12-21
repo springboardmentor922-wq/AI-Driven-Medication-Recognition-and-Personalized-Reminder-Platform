@@ -1138,33 +1138,34 @@ async def analyze_prescription(
         image = ImageOps.autocontrast(image)
         image = ImageEnhance.Contrast(image).enhance(1.5)
 
-        try:
-           extracted_text = pytesseract.image_to_string(
-               image, lang="eng", config="--oem 3 --psm 3"
-           )
-           ocr_data = pytesseract.image_to_data(
-               image,
-               lang="eng",
-               config="--oem 3 --psm 3",
-               output_type=pytesseract.Output.DICT
-            )
-      except pytesseract.TesseractNotFoundError:
-          raise HTTPException(
-              status_code=503,
-              detail="OCR is unavailable on the server."
-            )
-        ocr_words = []
-        for i in range(len(ocr_data["text"])):
-            word = ocr_data["text"][i].strip()
-            if word:
-                ocr_words.append({
-                    "text": word,
-                    "x": ocr_data["left"][i],
-                    "y": ocr_data["top"][i],
-                    "width": ocr_data["width"][i],
-                    "height": ocr_data["height"][i],
-                    "confidence": ocr_data["conf"][i]
-                })
+            try:
+                extracted_text = pytesseract.image_to_string(
+                    image, lang="eng", config="--oem 3 --psm 3"
+                )
+                ocr_data = pytesseract.image_to_data(
+                    image,
+                    lang="eng",
+                    config="--oem 3 --psm 3",
+                    output_type=pytesseract.Output.DICT
+                )
+            except pytesseract.TesseractNotFoundError:
+                raise HTTPException(
+                    status_code=503,
+                    detail="OCR is unavailable on the server."
+                )
+
+            ocr_words = []
+            for i in range(len(ocr_data["text"])):
+                word = ocr_data["text"][i].strip()
+                if word:
+                    ocr_words.append({
+                        "text": word,
+                        "x": ocr_data["left"][i],
+                        "y": ocr_data["top"][i],
+                        "width": ocr_data["width"][i],
+                        "height": ocr_data["height"][i],
+                        "confidence": ocr_data["conf"][i]
+                    })
 
         ocr_lines = group_ocr_words_into_lines(ocr_words)
         if not extracted_text.strip():

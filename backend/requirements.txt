@@ -31,3 +31,4 @@ python-dotenv
 spacy
 Pillow
 pytesseract
+python-multipart
