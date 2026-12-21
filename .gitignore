@@ -1,0 +1,39 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+# Python virtual environments
+.venv*/
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Node and React
+node_modules/
+dist/
+build/
+
+# Django generated files
+media/
+staticfiles/
+
+# Local databases and logs
+*.sqlite3
+*.log
+
+# Firebase credentials
+firebase-service-account.json
+backend/firebase-service-account.json
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Celery generated runtime files
+celerybeat-schedule*
