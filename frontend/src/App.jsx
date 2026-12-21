@@ -4,7 +4,7 @@ import { ReminderCenter, NotificationSettings, RefillDetails, usePredictions } f
 import axios from "axios";
 import { useState, useEffect } from "react";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
 const ICONS = {
   home: "M3 11l9-8 9 8M5 10v10h14V10",

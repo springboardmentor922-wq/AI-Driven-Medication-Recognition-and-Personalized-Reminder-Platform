@@ -32,3 +32,4 @@ spacy
 Pillow
 pytesseract
 python-multipart
+httpx

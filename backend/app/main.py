@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone, timedelta
 from typing import Optional
-
+import httpx
 from pydantic import BaseModel
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -1115,6 +1115,7 @@ def extract_instruction_candidates(ocr_text):
 
 
 
+
 @app.post("/prescriptions/analyze")
 async def analyze_prescription(
     file: UploadFile = File(...),
@@ -1157,42 +1158,126 @@ async def analyze_prescription(
         image = ImageOps.autocontrast(image)
         image = ImageEnhance.Contrast(image).enhance(1.5)
 
-        # Extract text using Tesseract OCR
-        try:
-            extracted_text = pytesseract.image_to_string(
-                image,
-                lang="eng",
-                config="--oem 3 --psm 3"
-            )
+        # Extract text using OCR.space API
+        api_key = os.getenv("OCR_SPACE_API_KEY")
 
-            ocr_data = pytesseract.image_to_data(
-                image,
-                lang="eng",
-                config="--oem 3 --psm 3",
-                output_type=pytesseract.Output.DICT
-            )
-
-        except pytesseract.TesseractNotFoundError:
+        if not api_key:
             raise HTTPException(
                 status_code=503,
-                detail="OCR is unavailable on the server."
+                detail="OCR API key is not configured."
             )
+
+        # Compress image to fit the free API file-size limit
+        image_buffer = io.BytesIO()
+        quality = 85
+
+        while True:
+            image_buffer.seek(0)
+            image_buffer.truncate(0)
+
+            image.save(
+                image_buffer,
+                format="JPEG",
+                quality=quality,
+                optimize=True
+            )
+
+            if image_buffer.tell() <= 950 * 1024:
+                break
+
+            if quality > 45:
+                quality -= 10
+            else:
+                width, height = image.size
+                image = image.resize(
+                    (
+                        max(1, int(width * 0.8)),
+                        max(1, int(height * 0.8))
+                    ),
+                    Image.Resampling.LANCZOS
+                )
+                quality = 75
+
+        image_bytes = image_buffer.getvalue()
+
+        # Send image to OCR.space
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.post(
+                    "https://api.ocr.space/parse/image",
+                    headers={
+                        "apikey": api_key
+                    },
+                    data={
+                        "language": "eng",
+                        "isOverlayRequired": "true",
+                        "OCREngine": "2"
+                    },
+                    files={
+                        "file": (
+                            "prescription.jpg",
+                            image_bytes,
+                            "image/jpeg"
+                        )
+                    }
+                )
+
+            response.raise_for_status()
+            ocr_result = response.json()
+
+        except httpx.RequestError:
+            raise HTTPException(
+                status_code=502,
+                detail="Could not connect to the OCR service."
+            )
+
+        except httpx.HTTPStatusError:
+            raise HTTPException(
+                status_code=502,
+                detail="OCR service returned an HTTP error."
+            )
+
+        # Check OCR processing result
+        if ocr_result.get("IsErroredOnProcessing"):
+            raise HTTPException(
+                status_code=502,
+                detail="OCR failed: " + str(
+                    ocr_result.get(
+                        "ErrorMessage",
+                        "Unknown OCR error"
+                    )
+                )
+            )
+
+        parsed_results = ocr_result.get("ParsedResults", [])
+
+        if not parsed_results:
+            raise HTTPException(
+                status_code=422,
+                detail="No readable text found in the prescription."
+            )
+
+        extracted_text = parsed_results[0].get("ParsedText", "")
 
         # Collect OCR words and their positions
         ocr_words = []
 
-        for i in range(len(ocr_data["text"])):
-            word = ocr_data["text"][i].strip()
+        overlay = parsed_results[0].get("TextOverlay", {})
+        overlay_lines = overlay.get("Lines", [])
 
-            if word:
-                ocr_words.append({
-                    "text": word,
-                    "x": ocr_data["left"][i],
-                    "y": ocr_data["top"][i],
-                    "width": ocr_data["width"][i],
-                    "height": ocr_data["height"][i],
-                    "confidence": ocr_data["conf"][i]
-                })
+        for line in overlay_lines:
+            for word in line.get("Words", []):
+                word_text = word.get("WordText", "").strip()
+
+                if word_text:
+                    ocr_words.append({
+                        "text": word_text,
+                        "x": word.get("Left", 0),
+                        "y": word.get("Top", 0),
+                        "width": word.get("Width", 0),
+                        "height": word.get("Height", 0),
+                        "confidence": word.get("Confidence", 0)
+                    })
 
         # Group OCR words into lines
         ocr_lines = group_ocr_words_into_lines(ocr_words)
@@ -1245,6 +1330,7 @@ async def analyze_prescription(
 
     finally:
         await file.close()
+
 
 @app.get("/medications/consumption-trend")
 def get_consumption_trend(
