@@ -1114,67 +1114,113 @@ def extract_instruction_candidates(ocr_text):
     return instructions
 
 
+
 @app.post("/prescriptions/analyze")
 async def analyze_prescription(
     file: UploadFile = File(...),
     current_user: models.User = Depends(auth.get_current_user)
 ):
     allowed_types = ["image/jpeg", "image/png", "image/webp"]
+
     if file.content_type not in allowed_types:
-        raise HTTPException(status_code=400, detail="Please upload a JPG, PNG, or WEBP image.")
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload a JPG, PNG, or WEBP image."
+        )
 
     try:
         contents = await file.read()
-        if not contents:
-            raise HTTPException(status_code=400, detail="Uploaded image is empty.")
-        if len(contents) > 10 * 1024 * 1024:
-            raise HTTPException(status_code=413, detail="Image must be smaller than 10 MB.")
 
+        if not contents:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded image is empty."
+            )
+
+        if len(contents) > 10 * 1024 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail="Image must be smaller than 10 MB."
+            )
+
+        # Image preprocessing
         image = Image.open(io.BytesIO(contents))
         image = ImageOps.exif_transpose(image)
         image = ImageOps.grayscale(image)
+
         width, height = image.size
-        image = image.resize((width * 2, height * 2), Image.Resampling.LANCZOS)
+        image = image.resize(
+            (width * 2, height * 2),
+            Image.Resampling.LANCZOS
+        )
+
         image = ImageOps.autocontrast(image)
         image = ImageEnhance.Contrast(image).enhance(1.5)
 
-            try:
-                extracted_text = pytesseract.image_to_string(
-                    image, lang="eng", config="--oem 3 --psm 3"
-                )
-                ocr_data = pytesseract.image_to_data(
-                    image,
-                    lang="eng",
-                    config="--oem 3 --psm 3",
-                    output_type=pytesseract.Output.DICT
-                )
-            except pytesseract.TesseractNotFoundError:
-                raise HTTPException(
-                    status_code=503,
-                    detail="OCR is unavailable on the server."
-                )
+        # Extract text using Tesseract OCR
+        try:
+            extracted_text = pytesseract.image_to_string(
+                image,
+                lang="eng",
+                config="--oem 3 --psm 3"
+            )
 
-            ocr_words = []
-            for i in range(len(ocr_data["text"])):
-                word = ocr_data["text"][i].strip()
-                if word:
-                    ocr_words.append({
-                        "text": word,
-                        "x": ocr_data["left"][i],
-                        "y": ocr_data["top"][i],
-                        "width": ocr_data["width"][i],
-                        "height": ocr_data["height"][i],
-                        "confidence": ocr_data["conf"][i]
-                    })
+            ocr_data = pytesseract.image_to_data(
+                image,
+                lang="eng",
+                config="--oem 3 --psm 3",
+                output_type=pytesseract.Output.DICT
+            )
 
+        except pytesseract.TesseractNotFoundError:
+            raise HTTPException(
+                status_code=503,
+                detail="OCR is unavailable on the server."
+            )
+
+        # Collect OCR words and their positions
+        ocr_words = []
+
+        for i in range(len(ocr_data["text"])):
+            word = ocr_data["text"][i].strip()
+
+            if word:
+                ocr_words.append({
+                    "text": word,
+                    "x": ocr_data["left"][i],
+                    "y": ocr_data["top"][i],
+                    "width": ocr_data["width"][i],
+                    "height": ocr_data["height"][i],
+                    "confidence": ocr_data["conf"][i]
+                })
+
+        # Group OCR words into lines
         ocr_lines = group_ocr_words_into_lines(ocr_words)
-        if not extracted_text.strip():
-            raise HTTPException(status_code=422, detail="No readable text found. Please upload a clearer image.")
 
+        if not extracted_text.strip():
+            raise HTTPException(
+                status_code=422,
+                detail="No readable text found. Please upload a clearer image."
+            )
+
+        # Process extracted text using spaCy
         _ = nlp(extracted_text)
-        detected_lines = [line.strip() for line in extracted_text.splitlines() if line.strip()]
-        medicines = extract_medicine_details(ocr_words, ocr_lines)
-        instruction_candidates = extract_instruction_candidates(extracted_text)
+
+        detected_lines = [
+            line.strip()
+            for line in extracted_text.splitlines()
+            if line.strip()
+        ]
+
+        # Extract medicine and instruction details
+        medicines = extract_medicine_details(
+            ocr_words,
+            ocr_lines
+        )
+
+        instruction_candidates = extract_instruction_candidates(
+            extracted_text
+        )
 
         return {
             "success": True,
@@ -1187,10 +1233,16 @@ async def analyze_prescription(
             "instruction_candidates": instruction_candidates,
             "requires_review": True
         }
+
     except HTTPException:
         raise
+
     except Exception as error:
-        raise HTTPException(status_code=500, detail=f"Prescription analysis failed: {str(error)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Prescription analysis failed: {str(error)}"
+        )
+
     finally:
         await file.close()
 
