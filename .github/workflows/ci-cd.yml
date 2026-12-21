@@ -1,0 +1,48 @@
+name: PillSync CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Tesseract & System Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr libgl1 libglib2.0-0
+      - name: Install Backend Dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run Pytest End-to-End Suite
+        run: pytest backend/tests/test_pillsync_e2e.py -v
+
+  frontend-tests-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Frontend Dependencies
+        run: npm ci --prefix frontend
+      - name: Run Vitest & React Testing Library
+        run: npm test --prefix frontend
+      - name: Build Production Bundle
+        run: npm run build --prefix frontend
+
+  docker-verify:
+    needs: [backend-tests, frontend-tests-and-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker Compose Images
+        run: docker compose build
