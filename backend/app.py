@@ -22,6 +22,7 @@ from sqlalchemy import func, inspect, text
 from auth import create_access_token, hash_password, require_auth, verify_password
 from database import Base, SessionLocal, engine, get_db_info
 from models import (
+    AuditLog,
     CaregiverProfile,
     DoseLog,
     HealthCondition,
@@ -94,6 +95,22 @@ def add_cors_headers(response):
 @app.route("/api/<path:_any>", methods=["OPTIONS"])
 def handle_options(_any):
     return ("", 204)
+
+
+def _log_audit(db, user, action: str, resource: str, details: str = ""):
+    try:
+        db.add(
+            AuditLog(
+                user_id=user.id if user else None,
+                user_email=user.email if user else None,
+                user_role=user.role if user else None,
+                action=action,
+                resource=resource,
+                details=details,
+            )
+        )
+    except Exception:
+        pass
 
 
 def _serialize_user(user: User):
@@ -220,8 +237,13 @@ def favicon_empty():
     return ("", 204)
 
 
-@app.get("/api/health")
-def health_check():
+_TESSERACT_INFO = None
+
+
+def _get_tesseract_info():
+    global _TESSERACT_INFO
+    if _TESSERACT_INFO is not None:
+        return _TESSERACT_INFO
     tesseract_ok = False
     tesseract_version = None
     try:
@@ -231,13 +253,18 @@ def health_check():
             tesseract_version = res.stdout.splitlines()[0] if res.stdout else "tesseract"
     except Exception:
         pass
+    _TESSERACT_INFO = {"available": tesseract_ok, "version": tesseract_version}
+    return _TESSERACT_INFO
 
+
+@app.get("/api/health")
+def health_check():
     return jsonify(
         {
             "status": "ok",
             "service": "PillSync Flask API",
             "database": get_db_info(),
-            "tesseract": {"available": tesseract_ok, "version": tesseract_version},
+            "tesseract": _get_tesseract_info(),
         }
     )
 
@@ -255,6 +282,8 @@ def login():
         user = db.query(User).filter(func.lower(User.email) == email).first()
         if not user or not verify_password(password, user.password_hash):
             return jsonify({"error": "Invalid email or password"}), 401
+        _log_audit(db, user, "LOGIN", "auth", f"Signed in as {user.role}")
+        db.commit()
         token = create_access_token(user)
         return jsonify({"token": token, "user": _serialize_user(user)})
     finally:
@@ -301,6 +330,7 @@ def register():
                     primary_condition=data.get("primary_condition") or "Personal Wellness",
                 )
             )
+        _log_audit(db, user, "REGISTER", "users", f"Created {role} account for {email}")
         db.commit()
         token = create_access_token(user)
         return jsonify({"token": token, "user": _serialize_user(user)}), 201
@@ -592,6 +622,7 @@ def create_medication():
                         quantity_taken=0.0,
                     )
                 )
+        _log_audit(db, user, "CREATE_MEDICATION", "medications", f"Added {med.name} {med.dosage}")
         db.commit()
         db.refresh(med)
         return jsonify({"medication": _serialize_medication(med)}), 201
@@ -635,7 +666,34 @@ def update_medication(med_id):
 
         db.commit()
         db.refresh(med)
-        return jsonify({"medication": _serialize_medication(med)})
+
+        calendar_sync = {"synced": 0, "status": "not_linked"}
+        try:
+            from google_calendar import has_saved_token, sync_medication_reminders
+            if has_saved_token():
+                events = sync_medication_reminders(
+                    [
+                        {
+                            "name": med.name,
+                            "dosage": med.dosage,
+                            "schedule_slots": med.schedule_slots,
+                            "morning_time": med.morning_time,
+                            "afternoon_time": med.afternoon_time,
+                            "night_time": med.night_time,
+                            "start_date": med.start_date,
+                            "end_date": med.end_date,
+                            "repeat_days": med.repeat_days or "Daily",
+                            "instructions": med.instructions or "",
+                            "is_active": med.is_active,
+                        }
+                    ],
+                    allow_interactive=False,
+                )
+                calendar_sync = {"synced": len(events), "status": "ok", "events": events}
+        except Exception as exc:
+            calendar_sync = {"synced": 0, "status": "error", "error": str(exc)}
+
+        return jsonify({"medication": _serialize_medication(med), "calendar_sync": calendar_sync})
     finally:
         db.close()
 
@@ -669,6 +727,7 @@ def refill_medication(med_id):
                 is_read=True,
             )
         )
+        _log_audit(db, user, "REFILL_MEDICATION", "medications", f"Refilled {med.name} by +{int(added_qty)} {med.unit}")
         db.commit()
         db.refresh(med)
         return jsonify({"medication": _serialize_medication(med)})
@@ -686,7 +745,9 @@ def delete_medication(med_id):
         med = db.query(Medication).filter(Medication.id == med_id).first()
         if not med or med.patient_id not in allowed_ids:
             return jsonify({"error": "Medication not found"}), 404
+        med_name = med.name
         db.delete(med)
+        _log_audit(db, user, "DELETE_MEDICATION", "medications", f"Deleted {med_name} (id={med_id})")
         db.commit()
         return jsonify({"deleted": True, "id": med_id})
     finally:
@@ -894,7 +955,83 @@ def check_due_reminders():
                     generated += 1
         if generated > 0:
             db.commit()
-        return jsonify({"due_reminders": due_list, "generated": generated, "checked_at": now_hhmm})
+
+        # Also check Prescription Expiry & Low-Stock Refill Alerts (deduplicated per day)
+        all_meds = (
+            db.query(Medication)
+            .filter(Medication.patient_id.in_(target_ids), Medication.is_active == True)
+            .all()
+        )
+        all_logs_for_refill = (
+            db.query(DoseLog).filter(DoseLog.patient_id.in_(target_ids)).all()
+        )
+        existing_auto = (
+            db.query(NotificationLog)
+            .filter(
+                NotificationLog.patient_id.in_(target_ids),
+                NotificationLog.alert_type.in_(["expiry", "refill"]),
+            )
+            .all()
+        )
+        existing_auto_keys = {(n.patient_id, n.medication_id, n.alert_type, n.title) for n in existing_auto}
+        expiry_alerts = 0
+        refill_generated = 0
+
+        for med in all_meds:
+            pred = compute_refill_prediction(med, dose_logs=all_logs_for_refill)
+            if pred.get("expiry_status") in ("expired", "expiring_soon"):
+                days_left = pred.get("expiry_days_left")
+                label = "Prescription Expired" if days_left < 0 else f"Prescription Expiring ({days_left}d)"
+                title = f"{label}: {med.name}"
+                if (med.patient_id, med.id, "expiry", title) not in existing_auto_keys:
+                    existing_auto_keys.add((med.patient_id, med.id, "expiry", title))
+                    db.add(
+                        NotificationLog(
+                            patient_id=med.patient_id,
+                            recipient_user_id=user.id,
+                            medication_id=med.id,
+                            alert_type="expiry",
+                            channel="email",
+                            title=title,
+                            message=(
+                                f"{med.name} ({med.dosage}) prescription expired on {med.prescription_expiry}. Please renew."
+                                if days_left < 0
+                                else f"{med.name} ({med.dosage}) prescription expires on {med.prescription_expiry} ({days_left} days left)."
+                            ),
+                            is_read=False,
+                        )
+                    )
+                    expiry_alerts += 1
+            if pred.get("urgency") == "critical":
+                title = f"Refill Needed ({today_str}): {med.name}"
+                if (med.patient_id, med.id, "refill", title) not in existing_auto_keys:
+                    existing_auto_keys.add((med.patient_id, med.id, "refill", title))
+                    db.add(
+                        NotificationLog(
+                            patient_id=med.patient_id,
+                            recipient_user_id=user.id,
+                            medication_id=med.id,
+                            alert_type="refill",
+                            channel="push",
+                            title=title,
+                            message=f"{med.name} ({med.dosage}) has {int(med.remaining_stock)} {med.unit} left (~{pred['days_remaining']} days). Please arrange a refill.",
+                            is_read=False,
+                        )
+                    )
+                    refill_generated += 1
+
+        if expiry_alerts > 0 or refill_generated > 0:
+            db.commit()
+
+        return jsonify(
+            {
+                "due_reminders": due_list,
+                "generated": generated,
+                "expiry_alerts_generated": expiry_alerts,
+                "refill_alerts_generated": refill_generated,
+                "checked_at": now_hhmm,
+            }
+        )
     finally:
         db.close()
 
@@ -1096,6 +1233,9 @@ def get_analytics():
                     "recommended_refill_date": pred["recommended_refill_date"],
                     "urgency": pred["urgency"],
                     "status_label": pred["status_label"],
+                    "prescription_expiry": med.prescription_expiry,
+                    "expiry_days_left": pred.get("expiry_days_left"),
+                    "expiry_status": pred.get("expiry_status", "valid"),
                 }
             )
             c = cond_map.setdefault(med.condition_category, {"condition": med.condition_category, "count": 0, "days_sum": 0.0})
@@ -1174,7 +1314,7 @@ def list_notifications():
 
 
 @app.post("/api/notifications/ping")
-@require_auth(roles=["caregiver", "admin"])
+@require_auth(roles=["caregiver"])
 def send_reminder_ping():
     user = request.current_user
     data = request.get_json(silent=True) or {}
@@ -1203,9 +1343,46 @@ def send_reminder_ping():
             is_read=False,
         )
         db.add(notif)
+        _log_audit(db, user, "DISPATCH_REMINDER", "notifications", f"Sent {channel} reminder to patient #{patient_id}")
         db.commit()
         db.refresh(notif)
         return jsonify({"sent": True, "id": notif.id}), 201
+    finally:
+        db.close()
+
+
+@app.post("/api/alerts/emergency")
+@require_auth(roles=["patient"])
+def send_emergency_alert():
+    """Allow a patient to trigger an emergency alert to their assigned caregiver."""
+    user = request.current_user
+    data = request.get_json(silent=True) or {}
+    message = (data.get("message") or "Patient requested immediate medication assistance.").strip()
+    requested_pid = data.get("patient_id")
+
+    db = SessionLocal()
+    try:
+        allowed_ids = _accessible_patient_ids(db, user)
+        if not allowed_ids:
+            return jsonify({"error": "No accessible patient profile found"}), 400
+        patient_id = int(requested_pid) if (requested_pid and int(requested_pid) in allowed_ids) else allowed_ids[0]
+        patient = db.query(PatientProfile).filter(PatientProfile.id == patient_id).first()
+        recipient_id = (patient.caregiver_id if patient and patient.caregiver_id else user.id)
+
+        notif = NotificationLog(
+            patient_id=patient_id,
+            recipient_user_id=recipient_id,
+            alert_type="emergency",
+            channel="sms",
+            title=f"EMERGENCY ALERT: {patient.full_name if patient else user.name}",
+            message=message,
+            is_read=False,
+        )
+        db.add(notif)
+        _log_audit(db, user, "EMERGENCY_ALERT", "notifications", f"Emergency alert for patient #{patient_id}: {message[:120]}")
+        db.commit()
+        db.refresh(notif)
+        return jsonify({"sent": True, "id": notif.id, "alert_type": "emergency"}), 201
     finally:
         db.close()
 
@@ -1250,6 +1427,7 @@ def update_notification_settings():
             if time_field in data and data[time_field]:
                 setattr(setting, time_field, str(data[time_field]))
 
+        _log_audit(db, user, "UPDATE_ALERT_SETTINGS", "notification_settings", f"Updated escalation={setting.caregiver_escalation_minutes}m, lead={setting.low_stock_threshold_days}d")
         db.commit()
         return jsonify({"updated": True})
     finally:
@@ -1476,6 +1654,7 @@ def admin_overview():
 @app.patch("/api/admin/patients/<int:patient_id>/assign")
 @require_auth(roles=["admin"])
 def admin_assign_caregiver(patient_id):
+    user = request.current_user
     data = request.get_json(silent=True) or {}
     caregiver_id = data.get("caregiver_id")
     db = SessionLocal()
@@ -1490,9 +1669,100 @@ def admin_assign_caregiver(patient_id):
             patient.caregiver_id = cg.id
         else:
             patient.caregiver_id = None
+        _log_audit(db, user, "ASSIGN_CAREGIVER", "patient_profiles", f"Patient #{patient_id} assigned to caregiver #{caregiver_id}")
         db.commit()
         db.refresh(patient)
         return jsonify({"patient": _serialize_patient(patient)})
+    finally:
+        db.close()
+
+
+@app.get("/api/admin/audit-logs")
+@require_auth(roles=["admin"])
+def admin_audit_logs():
+    limit = min(200, max(10, request.args.get("limit", default=60, type=int)))
+    db = SessionLocal()
+    try:
+        rows = (
+            db.query(AuditLog)
+            .order_by(AuditLog.created_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return jsonify(
+            {
+                "logs": [
+                    {
+                        "id": r.id,
+                        "user_email": r.user_email or "system",
+                        "user_role": r.user_role or "system",
+                        "action": r.action,
+                        "resource": r.resource,
+                        "details": r.details or "",
+                        "created_at": r.created_at.isoformat() if r.created_at else None,
+                    }
+                    for r in rows
+                ]
+            }
+        )
+    finally:
+        db.close()
+
+
+@app.post("/api/calendar/sync")
+@require_auth()
+def sync_google_calendar():
+    """Local VS Code endpoint: sync active medication schedules via backend/google_calendar.py."""
+    user = request.current_user
+    data = request.get_json(silent=True) or {}
+    patient_id = data.get("patient_id")
+    db = SessionLocal()
+    try:
+        allowed_ids = _accessible_patient_ids(db, user)
+        if not allowed_ids:
+            return jsonify({"error": "No accessible patient profile found"}), 400
+        target_id = int(patient_id) if (patient_id and int(patient_id) in allowed_ids) else allowed_ids[0]
+        meds = (
+            db.query(Medication)
+            .filter(Medication.patient_id == target_id, Medication.is_active == True)
+            .all()
+        )
+        med_payload = [
+            {
+                "name": m.name,
+                "dosage": m.dosage,
+                "schedule_slots": m.schedule_slots,
+                "morning_time": m.morning_time,
+                "afternoon_time": m.afternoon_time,
+                "night_time": m.night_time,
+                "start_date": m.start_date,
+                "end_date": m.end_date,
+                "repeat_days": m.repeat_days or "Daily",
+                "instructions": m.instructions or "",
+                "is_active": m.is_active,
+            }
+            for m in meds
+        ]
+        try:
+            from google_calendar import sync_medication_reminders
+            events = sync_medication_reminders(med_payload, allow_interactive=False)
+            _log_audit(db, user, "CALENDAR_SYNC", "google_calendar", f"Synced {len(events)} event(s) for patient #{target_id}")
+            db.commit()
+            return jsonify({"synced": len(events), "events": events})
+        except FileNotFoundError as exc:
+            return jsonify({"error": str(exc)}), 400
+        except ImportError:
+            return (
+                jsonify(
+                    {
+                        "error": (
+                            "Google Calendar packages are not installed. Run: "
+                            "pip install google-api-python-client google-auth-httplib2 google-auth-oauthlib"
+                        )
+                    }
+                ),
+                400,
+            )
     finally:
         db.close()
 

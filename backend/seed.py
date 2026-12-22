@@ -17,27 +17,27 @@ def seed_database(db):
 
     # 1. Seed 1 User for each role (Patient, Doctor/Caregiver, Admin)
     patient_user = User(
-        name="Ava Miller",
-        email="patient@pillsync.health",
-        password_hash=hash_password("Patient123!"),
+        name="Anu",
+        email="anu@pillsync.health",
+        password_hash=hash_password("Anu123!"),
         role="patient",
-        phone="+1 (415) 555-0148",
+        phone="+91 98765 43210",
         avatar_color="#0F766E",
     )
     doctor_user = User(
-        name="Dr. Marcus Chen",
-        email="doctor@pillsync.health",
-        password_hash=hash_password("Doctor123!"),
+        name="Dr. Lily",
+        email="lily@pillsync.health",
+        password_hash=hash_password("Lily123!"),
         role="caregiver",
-        phone="+1 (415) 555-0192",
+        phone="+91 98765 43212",
         avatar_color="#0369A1",
     )
     admin_user = User(
-        name="Sarah Jenkins",
-        email="admin@pillsync.health",
-        password_hash=hash_password("Admin123!"),
+        name="Priya",
+        email="priya@pillsync.health",
+        password_hash=hash_password("Priya123!"),
         role="admin",
-        phone="+1 (415) 555-0105",
+        phone="+91 98765 43213",
         avatar_color="#334155",
     )
 
@@ -64,11 +64,11 @@ def seed_database(db):
     patient_profile = PatientProfile(
         user_id=patient_user.id,
         caregiver_id=doctor_user.id,
-        full_name="Ava Miller",
-        age=54,
+        full_name="Anu",
+        age=42,
         relationship_label="Self",
         primary_condition="Hypertension",
-        emergency_contact="David Miller · +1 (415) 555-0177",
+        emergency_contact="Lily · +91 98765 43211",
         notes="Monitor morning blood pressure before Lisinopril dose.",
     )
     db.add(patient_profile)
@@ -143,3 +143,29 @@ def seed_database(db):
         )
     )
     db.commit()
+
+
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from database import Base, SessionLocal, engine, get_db_info
+    from models import Role
+
+    Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        for role_name, role_desc in (
+            ("patient", "Patient managing personal medicines, schedules, and reminders"),
+            ("caregiver", "Caregiver or clinician monitoring assigned patients and alert settings"),
+            ("admin", "Platform administrator managing user accounts and caregiver assignments"),
+        ):
+            if not db.query(Role).filter(Role.name == role_name).first():
+                db.add(Role(name=role_name, description=role_desc))
+        db.commit()
+        before = db.query(User).count()
+        seed_database(db)
+        after = db.query(User).count()
+        print(f"[PillSync Seed] DB={get_db_info()['dialect']} | Users: {before} -> {after}")
+        for u in db.query(User).order_by(User.id.asc()).all():
+            print(f"  - {u.role}: {u.name} <{u.email}>")
+

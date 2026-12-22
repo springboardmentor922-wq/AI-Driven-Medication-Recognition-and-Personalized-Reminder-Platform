@@ -31,14 +31,14 @@ function checkFlaskHealth(): Promise<boolean> {
       resolve(res.statusCode === 200);
     });
     req.on("error", () => resolve(false));
-    req.setTimeout(1000, () => {
+    req.setTimeout(3000, () => {
       req.destroy();
       resolve(false);
     });
   });
 }
 
-async function startAndWaitForFlask(timeoutMs = 12000): Promise<boolean> {
+async function startAndWaitForFlask(timeoutMs = 20000): Promise<boolean> {
   const backendEntry = path.join(__dirname, "backend", "app.py");
   if (!fs.existsSync(backendEntry)) {
     return false;
@@ -195,7 +195,7 @@ async function bootstrap() {
       ? `Flask API on :${FLASK_PORT}`
       : "Embedded Node.js API";
     console.log(
-      `[PillSync] Server listening on http://0.0.0.0:${PORT} (${modeLabel})`
+      `[PillSync] Server listening on http://localhost:${PORT} (${modeLabel})`
     );
   });
 

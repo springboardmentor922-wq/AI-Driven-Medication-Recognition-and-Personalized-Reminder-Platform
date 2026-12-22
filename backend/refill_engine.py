@@ -46,6 +46,21 @@ def compute_refill_prediction(medication, dose_logs=None, threshold_days=5):
 
     stock_percent = min(100, max(0, round((remaining / initial) * 100)))
 
+    # Prescription expiry status check
+    expiry_days_left = None
+    expiry_status = "valid"
+    if medication.prescription_expiry:
+        try:
+            exp_date = date.fromisoformat(str(medication.prescription_expiry).strip()[:10])
+            expiry_days_left = (exp_date - today).days
+            if expiry_days_left < 0:
+                expiry_status = "expired"
+            elif expiry_days_left <= 30:
+                expiry_status = "expiring_soon"
+        except ValueError:
+            expiry_days_left = None
+            expiry_status = "valid"
+
     return {
         "remaining_stock": round(remaining, 1),
         "initial_quantity": round(initial, 1),
@@ -58,4 +73,6 @@ def compute_refill_prediction(medication, dose_logs=None, threshold_days=5):
         "urgency": urgency,
         "status_label": status_label,
         "stock_percent": stock_percent,
+        "expiry_days_left": expiry_days_left,
+        "expiry_status": expiry_status,
     }

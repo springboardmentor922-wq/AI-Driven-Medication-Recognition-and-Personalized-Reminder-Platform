@@ -24,8 +24,8 @@ import java.util.regex.Pattern;
  *
  * Optional environment variables:
  *   PILLSYNC_API_URL   (default: http://localhost:3000/api)
- *   PILLSYNC_EMAIL     (default: doctor@pillsync.health)
- *   PILLSYNC_PASSWORD  (default: Doctor123!)
+ *   PILLSYNC_EMAIL     (default: lily@pillsync.health)
+ *   PILLSYNC_PASSWORD  (default: Lily123!)
  *   POLL_SECONDS       (default: 60)
  */
 public class ReminderScheduler {
@@ -50,8 +50,8 @@ public class ReminderScheduler {
 
     public static void main(String[] args) {
         String apiBase = envOrDefault("PILLSYNC_API_URL", DEFAULT_API_BASE);
-        String email = envOrDefault("PILLSYNC_EMAIL", "doctor@pillsync.health");
-        String password = envOrDefault("PILLSYNC_PASSWORD", "Doctor123!");
+        String email = envOrDefault("PILLSYNC_EMAIL", "lily@pillsync.health");
+        String password = envOrDefault("PILLSYNC_PASSWORD", "Lily123!");
         int pollSeconds = parseIntOrDefault(envOrDefault("POLL_SECONDS", "60"), 60);
 
         ReminderScheduler scheduler = new ReminderScheduler(apiBase, email, password);

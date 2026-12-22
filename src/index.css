@@ -6,11 +6,48 @@
     --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+    /* Unified calm clinical palette: crisp slate neutrals + single teal accent */
+    --ps-accent: #0f766e;
+    --ps-accent-hover: #115e59;
+    --ps-accent-soft: #f0fdfa;
+    --ps-accent-border: #99f6e4;
+    --ps-accent-text: #0f766e;
+    --ps-ring: rgb(15 118 110 / 0.16);
+    --ps-canvas: #f1f5f9;
+    --ps-surface: #ffffff;
+    --ps-surface-subtle: #f8fafc;
+    --ps-border: #e2e8f0;
+    --ps-shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -16px rgb(15 23 42 / 0.12);
+    --ps-shadow-hover: 0 6px 18px -8px rgb(15 23 42 / 0.12), 0 14px 28px -14px rgb(15 118 110 / 0.22);
+    --ps-shadow-hero: 0 22px 44px -24px rgb(15 23 42 / 0.58);
+  }
+
+  .dark {
+    --ps-accent: #14b8a6;
+    --ps-accent-hover: #0d9488;
+    --ps-accent-soft: rgb(19 78 74 / 0.3);
+    --ps-accent-border: rgb(20 184 166 / 0.35);
+    --ps-accent-text: #5eead4;
+    --ps-ring: rgb(45 212 191 / 0.2);
+    --ps-canvas: #090e1a;
+    --ps-surface: #0f172a;
+    --ps-surface-subtle: #141f35;
+    --ps-border: #1e293b;
+    --ps-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 28px -18px rgb(0 0 0 / 0.7);
+    --ps-shadow-hover: 0 10px 26px -12px rgb(20 184 166 / 0.24);
+    --ps-shadow-hero: 0 24px 48px -26px rgb(0 0 0 / 0.82);
   }
 
   body {
     font-family: var(--font-sans);
+    background-color: var(--ps-canvas);
+    color: rgb(15 23 42);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  .dark body {
+    color: rgb(241 245 249);
   }
 
   h1, h2, h3, h4, .font-display {
@@ -27,15 +64,111 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ps-card {
-  border-radius: 1rem;
-  border: 1px solid rgb(226 232 240);
-  background-color: #ffffff;
+/* Primary action (single restrained teal accent everywhere) */
+.ps-btn-primary {
+  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.14), 0 6px 14px -8px rgb(15 118 110 / 0.55);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease, box-shadow 140ms ease;
+}
+.ps-btn-primary:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px -2px rgb(15 23 42 / 0.18), 0 10px 20px -8px rgb(15 118 110 / 0.65);
+}
+.ps-btn-primary:active {
+  transform: translateY(0) scale(0.972);
 }
 
-.dark .ps-card {
-  border-color: rgb(30 41 59);
-  background-color: rgb(15 23 42);
+.ps-accent-text {
+  color: var(--ps-accent-text);
+}
+
+.ps-accent-soft {
+  background-color: var(--ps-accent-soft);
+  border: 1px solid var(--ps-accent-border);
+  color: var(--ps-accent-text);
+}
+
+/* Elevated hero banner — cohesive slate-to-teal across ALL roles */
+.ps-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.125rem;
+  background:
+    radial-gradient(640px circle at 90% -15%, rgb(20 184 166 / 0.34), transparent 56%),
+    radial-gradient(460px circle at -5% 120%, rgb(15 118 110 / 0.28), transparent 55%),
+    linear-gradient(135deg, #0b1222 0%, #102033 52%, #0d3b3e 100%);
+  color: #f8fafc;
+  box-shadow: var(--ps-shadow-hero);
+}
+.ps-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgb(255 255 255 / 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(circle at 85% 20%, black, transparent 62%);
+  -webkit-mask-image: radial-gradient(circle at 85% 20%, black, transparent 62%);
+}
+.ps-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.ps-hero-btn {
+  background-color: #2dd4bf;
+  color: #042f2e;
+  box-shadow: 0 8px 20px -10px rgb(45 212 191 / 0.7);
+  transition: background-color 140ms ease, transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms ease;
+}
+.ps-hero-btn:hover {
+  background-color: #5eead4;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px -10px rgb(94 234 212 / 0.8);
+}
+.ps-hero-btn:active {
+  transform: scale(0.975);
+}
+
+.ps-hero-btn-ghost {
+  background-color: rgb(255 255 255 / 0.08);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  color: #f1f5f9;
+  backdrop-filter: blur(8px);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.ps-hero-btn-ghost:hover {
+  background-color: rgb(255 255 255 / 0.16);
+  border-color: rgb(255 255 255 / 0.32);
+  transform: translateY(-1px);
+}
+
+/* Tactile modern surfaces with subtle depth */
+.ps-card {
+  border-radius: 1rem;
+  border: 1px solid var(--ps-border);
+  background-color: var(--ps-surface);
+  box-shadow: var(--ps-shadow-card);
+  transition: border-color 160ms ease, box-shadow 180ms ease, background-color 160ms ease;
+}
+
+.ps-card-interactive {
+  transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ps-card-interactive:hover {
+  border-color: rgb(15 118 110 / 0.45);
+  box-shadow: var(--ps-shadow-hover);
+  transform: translateY(-2px);
+}
+.dark .ps-card-interactive:hover {
+  border-color: rgb(45 212 191 / 0.42);
+}
+.ps-card-interactive:active {
+  transform: translateY(0) scale(0.99);
 }
 
 .ps-input {
@@ -43,16 +176,16 @@
   border-radius: 0.625rem;
   border: 1px solid rgb(203 213 225);
   background-color: #ffffff;
-  padding: 0.625rem 0.75rem;
+  padding: 0.5625rem 0.75rem;
   font-size: 0.875rem;
   color: rgb(15 23 42);
   outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .ps-input:focus {
-  border-color: rgb(15 118 110);
-  box-shadow: 0 0 0 3px rgb(15 118 110 / 0.12);
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px var(--ps-ring);
 }
 
 .dark .ps-input {
@@ -62,6 +195,217 @@
 }
 
 .dark .ps-input:focus {
-  border-color: rgb(45 212 191);
-  box-shadow: 0 0 0 3px rgb(45 212 191 / 0.14);
+  border-color: #2dd4bf;
+  box-shadow: 0 0 0 3px var(--ps-ring);
+}
+
+/* Segmented control */
+.ps-tab-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.625rem;
+  background-color: rgb(241 245 249);
+}
+.dark .ps-tab-bar {
+  background-color: rgb(30 41 59);
+}
+
+.ps-tab {
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgb(71 85 105);
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.dark .ps-tab {
+  color: rgb(148 163 184);
+}
+.ps-tab:hover {
+  color: rgb(15 23 42);
+}
+.dark .ps-tab:hover {
+  color: rgb(248 250 252);
+}
+.ps-tab-active {
+  background-color: #ffffff;
+  color: rgb(15 23 42);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
+}
+.dark .ps-tab-active {
+  background-color: rgb(15 23 42);
+  color: rgb(248 250 252);
+}
+
+/* Interactive Calendar Day Cells */
+.ps-cal-day {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease, background-color 140ms ease;
+}
+.ps-cal-day:hover {
+  transform: translateY(-1px);
+  border-color: rgb(15 118 110 / 0.55);
+}
+
+/* OCR Drag & Drop + Laser Scan Animation */
+.ps-dropzone {
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+.ps-dropzone-active {
+  border-color: #0f766e !important;
+  background-color: rgb(240 253 250 / 0.9) !important;
+  transform: scale(1.01);
+}
+.dark .ps-dropzone-active {
+  border-color: #2dd4bf !important;
+  background-color: rgb(19 78 74 / 0.25) !important;
+}
+
+@keyframes psScanBeam {
+  0% { transform: translateY(0%); opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: translateY(100%); opacity: 0; }
+}
+.ps-scan-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ps-scan-beam::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent 0%, #2dd4bf 50%, transparent 100%);
+  box-shadow: 0 0 18px 4px rgb(45 212 191 / 0.65);
+  animation: psScanBeam 1.6s ease-in-out infinite;
+}
+
+/* Floating Chart Tooltip */
+.ps-chart-tooltip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 20;
+  border-radius: 0.625rem;
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 0.5rem 0.6875rem;
+  font-size: 0.7rem;
+  box-shadow: 0 12px 24px -10px rgb(15 23 42 / 0.6);
+  transform: translate(-50%, -115%);
+  white-space: nowrap;
+  transition: opacity 120ms ease;
+}
+.dark .ps-chart-tooltip {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+/* Subtle Thin Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(148 163 184 / 0.45);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(100 116 139 / 0.65);
+}
+
+/* Accessible focus outlines */
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+
+/* Animations (compositor-friendly) */
+@keyframes psFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.ps-view-enter {
+  animation: psFadeSlide 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes psToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.ps-toast-enter {
+  animation: psToastIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes psDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.ps-drawer-panel {
+  animation: psDrawerIn 230ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes psBackdropFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.ps-backdrop-fade {
+  animation: psBackdropFade 160ms ease;
+}
+
+.ps-ring-progress {
+  transition: stroke-dashoffset 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-view-enter,
+  .ps-toast-enter,
+  .ps-drawer-panel,
+  .ps-backdrop-fade,
+  .ps-card-interactive,
+  .ps-btn-primary,
+  .ps-hero-btn,
+  .ps-hero-btn-ghost,
+  .ps-cal-day,
+  .ps-dropzone,
+  .ps-ring-progress,
+  .ps-scan-beam::before {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
 }

@@ -148,3 +148,18 @@ CREATE TABLE IF NOT EXISTS notification_settings (
   night_window VARCHAR(10) NOT NULL DEFAULT '21:00',
   CONSTRAINT fk_setting_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NULL,
+  user_email VARCHAR(180) NULL,
+  user_role VARCHAR(32) NULL,
+  action VARCHAR(64) NOT NULL,
+  resource VARCHAR(80) NOT NULL,
+  details TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_audit_action (action),
+  INDEX idx_audit_user (user_id),
+  CONSTRAINT fk_audit_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+

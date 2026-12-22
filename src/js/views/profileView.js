@@ -62,7 +62,7 @@ export function renderProfileView(container, state) {
                   </div>
                   <div>
                     <label class="block text-xs font-semibold mb-1">Contact Number</label>
-                    <input name="phone" value="${escapeHtml(cg.phone || user.phone || "")}" placeholder="+1 555 0192" class="ps-input" />
+                    <input name="phone" value="${escapeHtml(cg.phone || user.phone || "")}" placeholder="+91 98765 43210" class="ps-input" />
                   </div>
                 </div>
                 <div>
@@ -163,7 +163,7 @@ export function renderProfileView(container, state) {
                 </div>
                 <div>
                   <label class="block text-xs font-semibold mb-1">Contact Number</label>
-                  <input name="phone" value="${escapeHtml(p.phone || user.phone || "")}" placeholder="+1 555 0148" class="ps-input" />
+                  <input name="phone" value="${escapeHtml(p.phone || user.phone || "")}" placeholder="+91 98765 43210" class="ps-input" />
                 </div>
               </div>
 

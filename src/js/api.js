@@ -107,6 +107,8 @@ export const api = {
     request("POST", `/doses/${doseId}/action`, { action }),
   checkDueReminders: (patientId = null) =>
     request("POST", "/reminders/check-due", { patient_id: patientId }),
+  syncGoogleCalendar: (patientId = null) =>
+    request("POST", "/calendar/sync", { patient_id: patientId }),
 
   extractPrescription: (payload) => request("POST", "/ocr/extract", payload),
   getAnalytics: (patientId) =>
@@ -115,12 +117,15 @@ export const api = {
   getNotifications: (patientId) =>
     request("GET", "/notifications", null, { patient_id: patientId }),
   sendReminderPing: (payload) => request("POST", "/notifications/ping", payload),
+  sendEmergencyAlert: (payload) => request("POST", "/alerts/emergency", payload),
   markNotificationRead: (id) => request("PATCH", `/notifications/${id}/read`),
   updateNotificationSettings: (payload) =>
     request("PUT", "/settings/notifications", payload),
 
   getCaregiverOverview: () => request("GET", "/caregiver/overview"),
   getAdminOverview: () => request("GET", "/admin/overview"),
+  getAuditLogs: (limit = 60) =>
+    request("GET", "/admin/audit-logs", null, { limit }),
   assignCaregiver: (patientId, caregiverId) =>
     request("PATCH", `/admin/patients/${patientId}/assign`, {
       caregiver_id: caregiverId,

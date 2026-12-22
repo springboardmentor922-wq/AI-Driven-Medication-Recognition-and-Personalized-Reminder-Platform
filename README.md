@@ -41,6 +41,6 @@ PillSync is built with:
 
 ## Starter Accounts (1 per Role)
 
-- **Patient**: `patient@pillsync.health` / `Patient123!`
-- **Caregiver / Doctor**: `doctor@pillsync.health` / `Doctor123!`
-- **Admin**: `admin@pillsync.health` / `Admin123!`
+- **Patient (Anu)**: `anu@pillsync.health` / `Anu123!`
+- **Caregiver / Doctor (Dr. Lily)**: `lily@pillsync.health` / `Lily123!`
+- **Admin (Priya)**: `priya@pillsync.health` / `Priya123!`

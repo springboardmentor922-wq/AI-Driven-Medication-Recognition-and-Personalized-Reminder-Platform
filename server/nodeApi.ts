@@ -114,6 +114,17 @@ interface NotificationSettingRecord {
   night_window: string;
 }
 
+interface AuditLogRecord {
+  id: number;
+  user_id: number | null;
+  user_email: string;
+  user_role: string;
+  action: string;
+  resource: string;
+  details: string;
+  created_at: string;
+}
+
 interface StoreData {
   nextId: {
     user: number;
@@ -123,6 +134,7 @@ interface StoreData {
     dose: number;
     notification: number;
     setting: number;
+    audit?: number;
   };
   users: UserRecord[];
   caregiverProfiles?: CaregiverProfileRecord[];
@@ -131,6 +143,7 @@ interface StoreData {
   doses: DoseLogRecord[];
   notifications: NotificationLogRecord[];
   settings: NotificationSettingRecord[];
+  auditLogs?: AuditLogRecord[];
 }
 
 function hashPassword(password: string): string {
@@ -238,33 +251,33 @@ function createSeededStore(): StoreData {
   const users: UserRecord[] = [
     {
       id: 1,
-      name: "Ava Miller",
-      email: "patient@pillsync.health",
-      password_hash: hashPassword("Patient123!"),
+      name: "Anu",
+      email: "anu@pillsync.health",
+      password_hash: hashPassword("Anu123!"),
       role: "patient",
-      phone: "+1 (415) 555-0148",
+      phone: "+91 98765 43210",
       avatar_color: "#0F766E",
       is_active: true,
       created_at: nowIso,
     },
     {
       id: 2,
-      name: "Dr. Marcus Chen",
-      email: "doctor@pillsync.health",
-      password_hash: hashPassword("Doctor123!"),
+      name: "Dr. Lily",
+      email: "lily@pillsync.health",
+      password_hash: hashPassword("Lily123!"),
       role: "caregiver",
-      phone: "+1 (415) 555-0192",
+      phone: "+91 98765 43212",
       avatar_color: "#0369A1",
       is_active: true,
       created_at: nowIso,
     },
     {
       id: 3,
-      name: "Sarah Jenkins",
-      email: "admin@pillsync.health",
-      password_hash: hashPassword("Admin123!"),
+      name: "Priya",
+      email: "priya@pillsync.health",
+      password_hash: hashPassword("Priya123!"),
       role: "admin",
-      phone: "+1 (415) 555-0105",
+      phone: "+91 98765 43213",
       avatar_color: "#334155",
       is_active: true,
       created_at: nowIso,
@@ -289,14 +302,14 @@ function createSeededStore(): StoreData {
       id: 1,
       user_id: 1,
       caregiver_id: 2,
-      full_name: "Ava Miller",
-      age: 54,
-      date_of_birth: "1972-04-14",
-      phone: "+1 (415) 555-0148",
-      email: "patient@pillsync.health",
+      full_name: "Anu",
+      age: 42,
+      date_of_birth: "1984-04-14",
+      phone: "+91 98765 43210",
+      email: "anu@pillsync.health",
       relationship_label: "Self",
       primary_condition: "Hypertension",
-      emergency_contact: "David Miller · +1 (415) 555-0177",
+      emergency_contact: "Lily · +91 98765 43211",
       notes: "Monitor morning blood pressure before Lisinopril dose.",
       created_at: nowIso,
     },
@@ -306,9 +319,9 @@ function createSeededStore(): StoreData {
     {
       id: 1,
       user_id: 2,
-      full_name: "Dr. Marcus Chen",
-      email: "doctor@pillsync.health",
-      phone: "+1 (415) 555-0192",
+      full_name: "Dr. Lily",
+      email: "lily@pillsync.health",
+      phone: "+91 98765 43212",
       specialization: "Medication Care & Clinical Monitoring",
       notes: "Primary clinical caregiver for hypertension and chronic care follow-ups.",
       created_at: nowIso,
@@ -414,6 +427,7 @@ function createSeededStore(): StoreData {
       dose: doseId,
       notification: 2,
       setting: 4,
+      audit: 1,
     },
     users,
     caregiverProfiles,
@@ -422,6 +436,7 @@ function createSeededStore(): StoreData {
     doses,
     notifications,
     settings,
+    auditLogs: [],
   };
 }
 
@@ -436,6 +451,12 @@ function loadStore(): StoreData {
         }
         if (!parsed.nextId.caregiver_profile) {
           parsed.nextId.caregiver_profile = parsed.caregiverProfiles.length + 1;
+        }
+        if (!Array.isArray(parsed.auditLogs)) {
+          parsed.auditLogs = [];
+        }
+        if (!parsed.nextId.audit) {
+          parsed.nextId.audit = parsed.auditLogs.length + 1;
         }
         return parsed;
       }
@@ -511,6 +532,19 @@ function computeRefillPrediction(
     Math.max(0, Math.round((remaining / initial) * 100))
   );
 
+  let expiryDaysLeft: number | null = null;
+  let expiryStatus: "valid" | "expiring_soon" | "expired" = "valid";
+  if (med.prescription_expiry) {
+    const expStr = String(med.prescription_expiry).trim().slice(0, 10);
+    const expMs = Date.parse(`${expStr}T00:00:00Z`);
+    const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
+    if (!Number.isNaN(expMs) && !Number.isNaN(todayMs)) {
+      expiryDaysLeft = Math.round((expMs - todayMs) / (1000 * 60 * 60 * 24));
+      if (expiryDaysLeft < 0) expiryStatus = "expired";
+      else if (expiryDaysLeft <= 30) expiryStatus = "expiring_soon";
+    }
+  }
+
   return {
     remaining_stock: Number(remaining.toFixed(1)),
     initial_quantity: Number(initial.toFixed(1)),
@@ -523,6 +557,8 @@ function computeRefillPrediction(
     urgency,
     status_label: statusLabel,
     stock_percent: stockPercent,
+    expiry_days_left: expiryDaysLeft,
+    expiry_status: expiryStatus,
   };
 }
 
@@ -785,6 +821,29 @@ export function mountNodeApi(app: express.Express): void {
     database_url_configured: Boolean(process.env.DATABASE_URL),
   };
 
+  function logAudit(
+    user: UserRecord | null,
+    action: string,
+    resource: string,
+    details = ""
+  ) {
+    if (!store.auditLogs) store.auditLogs = [];
+    if (!store.nextId.audit) store.nextId.audit = 1;
+    store.auditLogs.push({
+      id: store.nextId.audit++,
+      user_id: user ? user.id : null,
+      user_email: user ? user.email : "system",
+      user_role: user ? user.role : "system",
+      action,
+      resource,
+      details,
+      created_at: new Date().toISOString(),
+    });
+    if (store.auditLogs.length > 500) {
+      store.auditLogs = store.auditLogs.slice(-500);
+    }
+  }
+
   function serializeUser(u: UserRecord) {
     return {
       id: u.id,
@@ -970,6 +1029,8 @@ export function mountNodeApi(app: express.Express): void {
       res.status(401).json({ error: "Invalid email or password" });
       return;
     }
+    logAudit(user, "LOGIN", "auth", `Signed in as ${user.role}`);
+    saveStore(store);
     res.json({ token: createAccessToken(user), user: serializeUser(user) });
   });
 
@@ -1358,6 +1419,7 @@ export function mountNodeApi(app: express.Express): void {
       }
     }
 
+    logAudit(user, "CREATE_MEDICATION", "medications", `Added ${med.name} ${med.dosage}`);
     saveStore(store);
     res.status(201).json({ medication: serializeMedication(med) });
   });
@@ -1703,9 +1765,84 @@ export function mountNodeApi(app: express.Express): void {
     }
 
     if (generated > 0) saveStore(store);
+
+    const allMeds = store.medications.filter(
+      (m) => targetIds.includes(m.patient_id) && m.is_active
+    );
+    const allLogs = store.doses.filter((d) => targetIds.includes(d.patient_id));
+    const existingAuto = new Set(
+      store.notifications
+        .filter(
+          (n) =>
+            targetIds.includes(n.patient_id) &&
+            (n.alert_type === "expiry" || n.alert_type === "refill")
+        )
+        .map((n) => `${n.patient_id}:${n.medication_id}:${n.alert_type}:${n.title}`)
+    );
+    let expiryAlerts = 0;
+    let refillAlerts = 0;
+
+    for (const med of allMeds) {
+      const pred = computeRefillPrediction(med, allLogs);
+      if (
+        pred.expiry_status === "expired" ||
+        pred.expiry_status === "expiring_soon"
+      ) {
+        const dLeft = pred.expiry_days_left ?? 0;
+        const label =
+          dLeft < 0
+            ? "Prescription Expired"
+            : `Prescription Expiring (${dLeft}d)`;
+        const title = `${label}: ${med.name}`;
+        const key = `${med.patient_id}:${med.id}:expiry:${title}`;
+        if (!existingAuto.has(key)) {
+          existingAuto.add(key);
+          store.notifications.push({
+            id: store.nextId.notification++,
+            patient_id: med.patient_id,
+            recipient_user_id: user.id,
+            medication_id: med.id,
+            alert_type: "expiry",
+            channel: "email",
+            title,
+            message:
+              dLeft < 0
+                ? `${med.name} (${med.dosage}) prescription expired on ${med.prescription_expiry}. Please renew.`
+                : `${med.name} (${med.dosage}) prescription expires on ${med.prescription_expiry} (${dLeft} days left).`,
+            is_read: false,
+            created_at: new Date().toISOString(),
+          });
+          expiryAlerts += 1;
+        }
+      }
+      if (pred.urgency === "critical") {
+        const title = `Refill Needed (${todayStr}): ${med.name}`;
+        const key = `${med.patient_id}:${med.id}:refill:${title}`;
+        if (!existingAuto.has(key)) {
+          existingAuto.add(key);
+          store.notifications.push({
+            id: store.nextId.notification++,
+            patient_id: med.patient_id,
+            recipient_user_id: user.id,
+            medication_id: med.id,
+            alert_type: "refill",
+            channel: "push",
+            title,
+            message: `${med.name} (${med.dosage}) has ${Math.round(med.remaining_stock)} ${med.unit} left (~${pred.days_remaining} days). Please arrange a refill.`,
+            is_read: false,
+            created_at: new Date().toISOString(),
+          });
+          refillAlerts += 1;
+        }
+      }
+    }
+    if (expiryAlerts > 0 || refillAlerts > 0) saveStore(store);
+
     res.json({
       due_reminders: dueList,
       generated,
+      expiry_alerts_generated: expiryAlerts,
+      refill_alerts_generated: refillAlerts,
       checked_at: nowHhmm,
     });
   });
@@ -1930,6 +2067,9 @@ export function mountNodeApi(app: express.Express): void {
           recommended_refill_date: pred.recommended_refill_date,
           urgency: pred.urgency,
           status_label: pred.status_label,
+          prescription_expiry: med.prescription_expiry,
+          expiry_days_left: pred.expiry_days_left,
+          expiry_status: pred.expiry_status,
         };
       })
       .sort((a, b) => a.days_remaining - b.days_remaining);
@@ -1998,7 +2138,7 @@ export function mountNodeApi(app: express.Express): void {
 
   router.post(
     "/notifications/ping",
-    requireAuth(["caregiver", "admin"]),
+    requireAuth(["caregiver"]),
     (req, res) => {
     const user: UserRecord = (req as any).currentUser;
     const patientId = Number(req.body?.patient_id || 0);
@@ -2030,8 +2170,46 @@ export function mountNodeApi(app: express.Express): void {
       created_at: new Date().toISOString(),
     };
     store.notifications.push(notif);
+    logAudit(user, "DISPATCH_REMINDER", "notifications", `Sent ${channel} reminder to patient #${patientId}`);
     saveStore(store);
     res.status(201).json({ sent: true, id: notif.id });
+  });
+
+  router.post("/alerts/emergency", requireAuth(["patient"]), (req, res) => {
+    const user: UserRecord = (req as any).currentUser;
+    const allowedIds = accessiblePatientIds(user);
+    if (!allowedIds.length) {
+      res.status(400).json({ error: "No accessible patient profile found" });
+      return;
+    }
+    const requestedPid = req.body?.patient_id ? Number(req.body.patient_id) : null;
+    const patientId =
+      requestedPid && allowedIds.includes(requestedPid)
+        ? requestedPid
+        : allowedIds[0];
+    const patient = store.patients.find((p) => p.id === patientId);
+    const message = String(
+      req.body?.message || "Patient requested immediate medication assistance."
+    ).trim();
+    const recipientId =
+      patient && patient.caregiver_id ? patient.caregiver_id : user.id;
+
+    const notif: NotificationLogRecord = {
+      id: store.nextId.notification++,
+      patient_id: patientId,
+      recipient_user_id: recipientId,
+      medication_id: null,
+      alert_type: "emergency",
+      channel: "sms",
+      title: `EMERGENCY ALERT: ${patient ? patient.full_name : user.name}`,
+      message,
+      is_read: false,
+      created_at: new Date().toISOString(),
+    };
+    store.notifications.push(notif);
+    logAudit(user, "EMERGENCY_ALERT", "notifications", `Emergency alert for patient #${patientId}: ${message.slice(0, 120)}`);
+    saveStore(store);
+    res.status(201).json({ sent: true, id: notif.id, alert_type: "emergency" });
   });
 
   router.patch("/notifications/:id/read", requireAuth(), (req, res) => {
@@ -2097,6 +2275,7 @@ export function mountNodeApi(app: express.Express): void {
       }
     }
 
+    logAudit(user, "UPDATE_ALERT_SETTINGS", "notification_settings", `Updated escalation=${setting.caregiver_escalation_minutes}m, lead=${setting.low_stock_threshold_days}d`);
     saveStore(store);
     res.json({ updated: true });
   });
@@ -2292,6 +2471,7 @@ export function mountNodeApi(app: express.Express): void {
     "/admin/patients/:id/assign",
     requireAuth(["admin"]),
     (req, res) => {
+      const user: UserRecord = (req as any).currentUser;
       const patientId = Number(req.params.id);
       const caregiverId = req.body?.caregiver_id;
       const patient = store.patients.find((p) => p.id === patientId);
@@ -2313,10 +2493,19 @@ export function mountNodeApi(app: express.Express): void {
         patient.caregiver_id = null;
       }
 
+      logAudit(user, "ASSIGN_CAREGIVER", "patient_profiles", `Patient #${patientId} assigned to caregiver #${caregiverId}`);
       saveStore(store);
       res.json({ patient: serializePatient(patient) });
     }
   );
+
+  router.get("/admin/audit-logs", requireAuth(["admin"]), (req, res) => {
+    const limit = Math.min(200, Math.max(10, Number(req.query.limit || 60)));
+    const logs = [...(store.auditLogs || [])]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, limit);
+    res.json({ logs });
+  });
 
   app.use("/api", router);
 }

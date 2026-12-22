@@ -190,3 +190,17 @@ class NotificationSetting(Base):
     night_window = Column(String(10), default="21:00", nullable=False)
 
     user = relationship("User", back_populates="notification_setting")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    user_email = Column(String(180), nullable=True)
+    user_role = Column(String(32), nullable=True)
+    action = Column(String(64), nullable=False, index=True)
+    resource = Column(String(80), nullable=False)
+    details = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+

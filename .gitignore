@@ -11,3 +11,6 @@ coverage/
 __pycache__/
 *.pyc
 backend/pillsync.db
+.aistudio/
+backend/credentials.json
+backend/token.json
