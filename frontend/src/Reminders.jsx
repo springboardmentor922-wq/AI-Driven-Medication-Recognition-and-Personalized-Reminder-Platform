@@ -37,6 +37,18 @@ export function ReminderCenter({ api, user, toast, onChange, refreshKey }) {
   const [snoozed, setSnoozed] = useState([]);
   const [hidden, setHidden] = useState([]);
   const alerted = useRef(new Set());
+  const [phone, setPhone] = useState("");
+
+  // number saved in notification settings; re-read whenever a new dose appears
+  useEffect(() => {
+    axios.get(`${api}/notifications/preferences`, authCfg(user))
+      .then((r) => setPhone(r.data.phone_in_use || r.data.phone || ""))
+      .catch(() => {});
+  }, [api, user, due.length]);
+
+  // opens the device's messaging app; the person still presses Send
+  const smsLink = (d) =>
+    `sms:${phone.replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(`PillSync reminder: take ${d.name} (${d.dosage}) at ${d.scheduled_time}.`)}`;
 
   const poll = useCallback(async () => {
     try {
@@ -114,6 +126,7 @@ export function ReminderCenter({ api, user, toast, onChange, refreshKey }) {
                 <div className="snooze-row">
                   <button type="button" className="btn-pill-taken done" onClick={() => mark(d, "Taken")}>Taken</button>
                   <button type="button" className="btn-pill-missed" onClick={() => mark(d, "Missed")}>Skip</button>
+                  <a className="chip" href={smsLink(d)}>Send SMS</a>
                 </div>
                 {d.snoozes_left > 0 ? (
                   <div className="snooze-row">

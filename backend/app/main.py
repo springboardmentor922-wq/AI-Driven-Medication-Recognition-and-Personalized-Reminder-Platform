@@ -1,6 +1,7 @@
 from datetime import date, datetime, timezone, timedelta
 from typing import Optional
 import httpx
+
 from pydantic import BaseModel
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,11 +17,14 @@ import spacy
 from PIL import Image, ImageOps, ImageEnhance
 from fastapi import UploadFile, File
 import pytesseract
+from dotenv import load_dotenv
 
+load_dotenv()
 pytesseract.pytesseract.tesseract_cmd = os.getenv(
     "TESSERACT_CMD",
     "tesseract"
 )
+
 
 NEW_MED_COLUMNS = {
     "durationDays": (Column(Integer, nullable=True), "INTEGER"),

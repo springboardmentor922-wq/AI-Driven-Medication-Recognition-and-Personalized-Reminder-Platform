@@ -1455,7 +1455,7 @@ function App() {
                       <div className="row-sub">{freqLabel(m)} · Next dose: {nextDoseLabel(m)}</div>
                       <CourseInfo m={m} />
                       <div className="stock-line">
-                        <span>Tablets in hand</span>
+                        <span>Stock in hand</span>
                         <span>{m.stock} {refillInfo(m) && <span className="low-stock">Refill</span>}</span>
                       </div>
                       <RefillDetails p={predictions[m.id]} />
