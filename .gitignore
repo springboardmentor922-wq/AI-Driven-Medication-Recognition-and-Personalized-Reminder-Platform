@@ -26,3 +26,5 @@ dist/
 # Local database and uploaded files
 backend/*.db
 backend/uploads/
+
+venv312/
