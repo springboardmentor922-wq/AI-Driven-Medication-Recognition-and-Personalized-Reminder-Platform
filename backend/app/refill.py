@@ -42,6 +42,8 @@ def predict(med, schedules, today, recorded_today=(), records=()):
     recorded_today  : ids of schedules already marked Taken/Missed today
     records         : DoseHistory rows of the last 30 days (for the adherence pace)
     """
+    form = getattr(med, "form", None) or "Tablet"
+    one = {"Syrup": "ml", "Drops": "drop", "Injection": "unit", "Inhaler": "puff", "Capsule": "capsule"}.get(form, "tablet")
     stock = max(med.stock or 0, 0)
     doses = [(s.id, max(1, s.tablets_per_dose or 1)) for s in schedules]
     per_day = sum(t for _, t in doses)
@@ -104,13 +106,13 @@ def predict(med, schedules, today, recorded_today=(), records=()):
     if stockout and pace and pace < 1 and not completed:
         likely = today + timedelta(days=min(HORIZON, round(days / pace)))
 
-    unit = "tablet" if stock == 1 else "tablets"
+    unit = one if one == "ml" or stock == 1 else one + "s"
     if level == "Completed":
         message = "Course completed."
     elif level == "Out":
-        message = f"Not enough tablets for the next dose ({stock} left). Refill now."
+        message = f"Not enough for the next dose ({stock} {unit} left). Refill now."
     elif stockout is None:
-        message = "Enough tablets to finish the course." if course_end else "Stock lasts more than a year."
+        message = "Enough to finish the course." if course_end else "Stock lasts more than a year."
     elif days == 0:
         message = f"{stock} {unit} left: you run short today. Refill now."
     else:
@@ -119,6 +121,10 @@ def predict(med, schedules, today, recorded_today=(), records=()):
             f"Runs short on {stockout.strftime('%d %b')}"
             + (f" ({shortfall} more needed to finish the course)." if shortfall else ".")
         )
+
+    if form == "Ointment":
+        level, stockout, days, shortfall, refill_by, likely = "Normal", None, None, None, None, None
+        message = "Stock is not counted for ointments and creams."
 
     iso = lambda d: d.isoformat() if d else None
     return {

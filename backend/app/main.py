@@ -36,6 +36,7 @@ for _name, (_column, _sql_type) in NEW_MED_COLUMNS.items():
 models.Base.metadata.create_all(bind=engine)
 
 with engine.begin() as connection:
+    connection.execute(text("ALTER TABLE medications ADD COLUMN IF NOT EXISTS form VARCHAR DEFAULT 'Tablet'"))
     connection.execute(text("""
         ALTER TABLE medications
         ADD COLUMN IF NOT EXISTS tablets_per_dose
@@ -159,6 +160,7 @@ class MedicationCreate(BaseModel):
     durationDays: Optional[int] = None
     startDate: Optional[str] = None
     frequency: str = "daily"
+    form: Optional[str] = None
 
 
 class DoseStatusUpdate(BaseModel):
@@ -694,6 +696,7 @@ def medication_json(med, db):
         "durationDays": med.durationDays,
         "startDate": med.startDate,
         "frequency": med.frequency,
+        "form": med.form or "Tablet",
         "schedules": [
             {
                 "id": schedule.id,
@@ -828,6 +831,8 @@ def update_medication(
         db_med.durationDays = med.durationDays
         db_med.startDate = med.startDate
         db_med.frequency = med.frequency
+        if med.form:
+            db_med.form = med.form
 
         existing_rows = db.query(models.MedicationSchedule).filter(
             models.MedicationSchedule.medication_id == db_med.id
@@ -923,9 +928,11 @@ def update_medication_status(
     previous_status = history.status if history else "Pending"
     tablets = max(1, schedule.tablets_per_dose or 1)
 
-    if payload.status == "Taken" and previous_status != "Taken":
+    if db_med.form == "Ointment":
+        pass  # creams cannot be counted
+    elif payload.status == "Taken" and previous_status != "Taken":
         if db_med.stock < tablets:
-            raise HTTPException(status_code=400, detail="Not enough tablets in stock")
+            raise HTTPException(status_code=400, detail="Not enough stock left")
         db_med.stock -= tablets
     elif payload.status != "Taken" and previous_status == "Taken":
         db_med.stock += tablets
@@ -1006,66 +1013,49 @@ except OSError:
     nlp.add_pipe("sentencizer")
 
 
-def extract_medicine_details(ocr_words, ocr_lines):
-    right_lines = ocr_lines["right_column"]
-    medicine_entries = []
+FORM_WORDS = [
+    ("Syrup", r"syp|syr|syrup|susp|suspension"), ("Ointment", r"oint|ointment|cream|gel|lotion"),
+    ("Drops", r"drops?|gtt"), ("Injection", r"inj|injection"), ("Inhaler", r"inhaler|puffs?|rotacaps?"),
+    ("Capsule", r"cap|caps|capsule"), ("Tablet", r"tab|tabs|tablet|t\."),
+]
+STRENGTH = r"\b\d+(?:\.\d+)?\s*(?:mg|mcg|gm|g|ml|iu|%)(?!\w)(?:\s*/\s*\d*\s*ml)?"
 
-    for word in ocr_words:
-        if word["x"] < 450 or word["x"] > 650:
-            continue
-        match = re.match(r"^(\d+)[.)]$", word["text"])
-        if match:
-            medicine_entries.append({"number": match.group(1), "y": word["y"]})
 
-    medicine_entries.sort(key=lambda item: item["y"])
-    medicines = []
+def extract_medicine_details(lines):
+    """Works on any layout: a medicine line has a form word (Tab, Syp...) or a strength."""
+    found, current = [], None
+    for line in lines:
+        text_ = re.sub(r"\s+", " ", line).strip()
+        body = re.sub(r"^\W*(?:\d{1,2}\s*[.)]|rx\b:?)?\s*", "", text_, flags=re.I)
+        form = next((f for f, p in FORM_WORDS if re.match(rf"(?:{p})(?![a-z])", body, re.I)), None)
+        strength = re.search(STRENGTH, body, re.I)
+        dose_line = re.match(r"(?:take|apply|[\d½]\s*-|\d+\s*(?:ml|drops?|tab))", body, re.I)
+        if (form or strength) and not dose_line:
+            name = re.split(r"\s+(?:[01½]\s*-\s*[01½]|od\b|bd\b|bid\b|tds\b|tid\b|hs\b|sos\b|once|twice|thrice|x\s*\d|for\s+\d)", body, flags=re.I)[0]
+            name = re.sub(r"^(?:tab|tabs|tablet|cap|capsule|syp|syr|syrup|inj|oint|t\.)(?![a-z])\.?\s*", "", name, flags=re.I)
+            current = {"medicine_name": name.strip(" -:,"), "strength": strength.group(0) if strength else "",
+                       "form": form or "Tablet", "raw": [body], "requires_review": True}
+            found.append(current)
+        elif current and len(current["raw"]) < 3:
+            current["raw"].append(text_)
 
-    for index, entry in enumerate(medicine_entries):
-        start_y = entry["y"]
-        end_y = medicine_entries[index + 1]["y"] - 25 if index + 1 < len(medicine_entries) else start_y + 160
-
-        related_words = [
-            word for word in ocr_words
-            if 500 <= word["x"] <= 900 and start_y - 10 <= word["y"] < end_y
-        ]
-        name_words = [
-            word for word in related_words
-            if abs(word["y"] - start_y) <= 25 and not re.match(r"^\d+[.)]$", word["text"])
-        ]
-        name_words.sort(key=lambda item: item["x"])
-
-        medicine_name = " ".join(word["text"] for word in name_words)
-        raw_details = " ".join(word["text"] for word in related_words)
-
-        strength_match = re.search(
-            r"(?<!\d)\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|%)",
-            medicine_name,
-            re.IGNORECASE
-        )
-        strength = strength_match.group(0) if strength_match else None
-
-        forms = ["Tablet", "Capsule", "Cream", "Syrup", "Injection", "Drops", "Ointment", "Gel"]
-        form = next(
-            (possible_form for possible_form in forms if re.search(rf"\b{possible_form}\b", raw_details, re.IGNORECASE)),
-            None
-        )
-
-        instructions = [
-            line["text"] for line in right_lines
-            if start_y - 25 <= line["y"] < end_y
-        ]
-
-        medicines.append({
-            "number": entry["number"],
-            "medicine_name": medicine_name,
-            "strength": strength,
-            "form": form,
-            "instructions": instructions,
-            "raw_details": raw_details,
-            "requires_review": True
-        })
-
-    return medicines
+    for med in found:
+        raw = " ".join(med.pop("raw"))
+        slots = []
+        pattern = re.search(r"(?<![\d-])([01½])\s*-\s*([01½])\s*-\s*([01½])(?![\d-])", raw)
+        if pattern:
+            slots = [s for s, v in zip(("Morning", "Noon", "Night"), pattern.groups()) if v != "0"]
+        else:
+            for code, value in ((r"tds|tid|thrice", ["Morning", "Noon", "Night"]), (r"bd|bid|twice", ["Morning", "Night"]),
+                                (r"hs|at night|bedtime", ["Night"]), (r"od|once", ["Morning"])):
+                if re.search(rf"\b(?:{code})\b", raw, re.I):
+                    slots = value
+                    break
+        span = re.search(r"(?:\bx|\bfor)\s*(\d+)\s*(day|week|month)", raw, re.I)
+        med["slots"] = slots
+        med["duration_days"] = int(span[1]) * {"day": 1, "week": 7, "month": 30}[span[2].lower()] if span else None
+        med["instructions"] = [m.group(0) for m in re.finditer(r"(?:after|before|with) (?:food|meals?|breakfast|lunch|dinner)|empty stomach|[01½]-[01½]-[01½]|\b(?:od|bd|tds|hs|sos)\b", raw, re.I)]
+    return found
 
 
 def group_ocr_words_into_lines(ocr_words):
@@ -1150,13 +1140,9 @@ async def analyze_prescription(
         image = ImageOps.grayscale(image)
 
         width, height = image.size
-        image = image.resize(
-            (width * 2, height * 2),
-            Image.Resampling.LANCZOS
-        )
-
-        image = ImageOps.autocontrast(image)
-        image = ImageEnhance.Contrast(image).enhance(1.5)
+        factor = 2200 / max(width, height)
+        image = image.resize((int(width * factor), int(height * factor)), Image.Resampling.LANCZOS)
+        image = ImageOps.autocontrast(image, cutoff=1)
 
         # Extract text using OCR.space API
         api_key = os.getenv("OCR_SPACE_API_KEY")
@@ -1203,27 +1189,19 @@ async def analyze_prescription(
         # Send image to OCR.space
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
-                response = await client.post(
-                    "https://api.ocr.space/parse/image",
-                    headers={
-                        "apikey": api_key
-                    },
-                    data={
-                        "language": "eng",
-                        "isOverlayRequired": "true",
-                        "OCREngine": "2"
-                    },
-                    files={
-                        "file": (
-                            "prescription.jpg",
-                            image_bytes,
-                            "image/jpeg"
-                        )
-                    }
-                )
-
-            response.raise_for_status()
-            ocr_result = response.json()
+                for engine_no in ("2", "1"):
+                    response = await client.post(
+                        "https://api.ocr.space/parse/image",
+                        headers={"apikey": api_key},
+                        data={"language": "eng", "isOverlayRequired": "true", "isTable": "true",
+                              "scale": "true", "detectOrientation": "true", "OCREngine": engine_no},
+                        files={"file": ("prescription.jpg", image_bytes, "image/jpeg")},
+                    )
+                    response.raise_for_status()
+                    ocr_result = response.json()
+                    pages = ocr_result.get("ParsedResults") or []
+                    if pages and pages[0].get("ParsedText", "").strip():
+                        break
 
         except httpx.RequestError:
             raise HTTPException(
@@ -1298,10 +1276,7 @@ async def analyze_prescription(
         ]
 
         # Extract medicine and instruction details
-        medicines = extract_medicine_details(
-            ocr_words,
-            ocr_lines
-        )
+        medicines = extract_medicine_details(detected_lines)
 
         instruction_candidates = extract_instruction_candidates(
             extracted_text

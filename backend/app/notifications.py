@@ -31,6 +31,8 @@ def sms_provider():
     chosen = env("SMS_PROVIDER").lower()
     if chosen:
         return chosen
+    if env("FAST2SMS_API_KEY"):
+        return "fast2sms"
     if env("TEXTBEE_API_KEY"):
         return "textbee"
     if env("TWILIO_ACCOUNT_SID"):
@@ -40,6 +42,8 @@ def sms_provider():
 
 def sms_configured():
     provider = sms_provider()
+    if provider == "fast2sms":
+        return bool(env("FAST2SMS_API_KEY"))
     if provider == "textbee":
         return bool(env("TEXTBEE_API_KEY"))
     if provider == "twilio":
@@ -103,7 +107,15 @@ def send_sms(to, text):
         raise RuntimeError("SMS is not set up: see .env.example")
     provider = sms_provider()
 
-    if provider == "textbee":      # sends through your own Android phone and SIM
+    if provider == "fast2sms":     # Indian numbers only, paid per SMS
+        reply = json.loads(_post(
+            "https://www.fast2sms.com/dev/bulkV2",
+            json.dumps({"route": "q", "message": text, "numbers": to[-10:]}).encode(),
+            {"authorization": env("FAST2SMS_API_KEY"), "Content-Type": "application/json", "User-Agent": "PillSync"},
+        ))
+        if not reply.get("return"):
+            raise RuntimeError(f"Fast2SMS: {reply.get('message')}")
+    elif provider == "textbee":    # sends through your own Android phone and SIM
         _post(
             "https://api.textbee.dev/api/v1/gateway/send-sms",
             json.dumps({"recipients": [to], "message": text}).encode(),

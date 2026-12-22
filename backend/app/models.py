@@ -95,6 +95,7 @@ class Medication(Base):
     durationDays = Column(Integer, nullable=True)
     startDate = Column(String, nullable=True)
     frequency = Column(String, default="daily")
+    form = Column(String, default="Tablet", server_default="Tablet")
 
     schedules = relationship(
         "MedicationSchedule",

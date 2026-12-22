@@ -39,6 +39,9 @@ const DEFAULT_SLOT_TIMES = {
   Night: "08:00 PM",
 };
 
+const FORMS = ["Tablet", "Capsule", "Syrup", "Drops", "Injection", "Inhaler", "Ointment"];
+const unitOf = (f) => ({ Syrup: "ml", Drops: "drops", Injection: "units", Inhaler: "puffs", Capsule: "cap", Ointment: "application" }[f] || "tab");
+
 const parseMins = (t) => {
   const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || "");
   if (!m) return 0;
@@ -290,7 +293,7 @@ const buildICS = (meds) => {
         `DTEND:${stamp(d, Math.min(s + 15, 1439))}`,
         `RRULE:${rruleFor(m)}`,
         `SUMMARY:💊 ${m.name} (${m.dosage}) · ${slot.timeSlot}`,
-        `DESCRIPTION:${(m.instructions || "").replace(/[\n,;]/g, " ")} (${slot.tablets_per_dose} tab)`,
+        `DESCRIPTION:${(m.instructions || "").replace(/[\n,;]/g, " ")} (${slot.tablets_per_dose} {unitOf(m.form)})`,
         "BEGIN:VALARM",
         "TRIGGER:PT0M",
         "ACTION:DISPLAY",
@@ -454,7 +457,7 @@ function MultiSlotSelector({ v, set, toast }) {
                 />
               </div>
               <div style={{ marginTop: "8px" }}>
-                <label style={{ marginTop: 0 }}>Tablets for {slot}:</label>
+                <label style={{ marginTop: 0 }}>Dose for {slot} ({unitOf(v.form)}):</label>
                 <input
                   type="number"
                   min="1"
@@ -524,16 +527,22 @@ function ScheduleFields({ v, set }) {
         <label className="check-row"><input type="checkbox" checked={v.ongoing} onChange={(e) => set({ ongoing: e.target.checked })} /> Ongoing (no end date)</label>
       </div>
       <div>
-        <label>Tablets in hand:</label>
+        <label>Medicine type:</label>
+        <select value={v.form || "Tablet"} onChange={(e) => set({ form: e.target.value })}>
+          {FORMS.map((f) => <option key={f}>{f}</option>)}
+        </select>
+      </div>
+      {v.form !== "Ointment" && <div>
+        <label>Stock in hand ({unitOf(v.form)}):</label>
         <input type="number" min="0" value={v.stock} onChange={(e) => set({ stock: e.target.value })} required />
         <div className="row-sub" style={{ marginTop: "6px" }}>
-          Total per scheduled day: {perDay} tablet{perDay === 1 ? "" : "s"} · Suggested: {suggestion} tablet{suggestion === 1 ? "" : "s"}{" "}
+          Total per scheduled day: {perDay} {unitOf(v.form)} · Suggested: {suggestion} {unitOf(v.form)}{" "}
           {v.ongoing ? "for about a month" : "for the full course"}
           {String(suggestion) !== String(v.stock) && (
             <button type="button" className="chip" style={{ marginLeft: "8px" }} onClick={() => set({ stock: String(suggestion) })}>Use</button>
           )}
         </div>
-      </div>
+      </div>}
     </>
   );
 }
@@ -650,6 +659,7 @@ function App() {
     unit: "days",
     ongoing: false,
     stock: "7",
+    form: "Tablet",
   });
 
   const setSched = (p) => {
@@ -766,6 +776,7 @@ function App() {
       instructions: m.instructions,
       frequency: m.frequency || "daily",
       stock: m.stock,
+      form: m.form,
       durationDays: m.durationDays,
       startDate: m.startDate,
       ...overrides,
@@ -787,7 +798,7 @@ function App() {
   };
 
   const handleRefill = async (m) => {
-    const input = window.prompt(`How many tablets did you add for ${m.name}?`, "10");
+    const input = window.prompt(`How much did you add for ${m.name} (${unitOf(m.form)})?`, "10");
     if (input === null) return;
     const n = parseInt(input, 10);
     if (!n || n < 1) {
@@ -801,7 +812,7 @@ function App() {
         { headers: { Authorization: `Bearer ${currentUser.access_token}` } }
       );
       setMedications(medications.map((x) => (x.id === m.id ? res.data : x)));
-      showToast(`Refilled! ${res.data.name} now has ${res.data.stock} tablets.`);
+      showToast(`Refilled! ${res.data.name} now has ${res.data.stock} ${unitOf(res.data.form)}.`);
     } catch {
       showToast("Failed to refill", "error");
     }
@@ -839,6 +850,7 @@ function App() {
           instructions: medInstructions || "As prescribed",
           frequency: buildFreq(medSched.freqType, medSched.weekdays),
           stock: Number(medSched.stock),
+          form: medSched.form,
           durationDays: medSched.ongoing ? null : courseDays(medSched, todayISO()),
           startDate: todayISO(),
         },
@@ -921,6 +933,11 @@ function App() {
     setMedDosage(medicine.strength || medicine.form || "");
     setMedInstructions(medicine.instructions || "");
     setMedCategory("General");
+    setSched({
+      form: FORMS.includes(medicine.form) ? medicine.form : "Tablet",
+      ...(medicine.slots?.length && { selectedSlots: medicine.slots }),
+      ...(medicine.duration_days && { duration: String(medicine.duration_days), unit: "days", ongoing: false }),
+    });
     setActiveNav("schedule");
     showToast("Details added to the schedule form. Review and complete it.");
   };
@@ -988,6 +1005,7 @@ function App() {
       freqType: parseFreq(m.frequency).type,
       weekdays: parseFreq(m.frequency).days,
       stock: String(m.stock),
+      form: m.form || "Tablet",
       tabletsPerDose: String(slotState.slotConfigs[slotState.selectedSlots[0]]?.tablets_per_dose || m.tablets_per_dose || 1),
       duration: m.durationDays ? String(m.durationDays % 7 === 0 ? m.durationDays / 7 : m.durationDays) : "7",
       unit: m.durationDays && m.durationDays % 7 === 0 ? "weeks" : "days",
@@ -1028,6 +1046,7 @@ function App() {
           instructions: editMed.instructions || "As prescribed",
           frequency: buildFreq(editMed.freqType, editMed.weekdays),
           stock: Number(editMed.stock),
+          form: editMed.form,
           durationDays: editMed.ongoing ? null : courseDays(editMed, editMed.startDate),
           startDate: editMed.startDate,
         },
@@ -1159,7 +1178,7 @@ function App() {
       .map((d) => ({
         type: "error",
         title: `Missed dose: ${d.med.name} (${d.slot.timeSlot})`,
-        text: `${d.slot.scheduledTime} · ${d.med.dosage} · ${d.slot.tablets_per_dose} tab`,
+        text: `${d.slot.scheduledTime} · ${d.med.dosage} · ${d.slot.tablets_per_dose} ${unitOf(d.med?.form)}`,
       })),
     ...activeMeds.flatMap((m) => {
       const r = refillInfo(m);
@@ -1181,7 +1200,7 @@ function App() {
     ...upcomingDoses.map((d, i) => ({
       type: "info",
       title: `${i === 0 ? "Next dose" : "Upcoming dose"}: ${d.med.name} (${d.slot.timeSlot})`,
-      text: `${d.slot.scheduledTime} · ${d.slot.tablets_per_dose} tab · ${fmtIn(d.mins - nowMins)}`,
+      text: `${d.slot.scheduledTime} · ${d.slot.tablets_per_dose} ${unitOf(d.med?.form)} · ${fmtIn(d.mins - nowMins)}`,
     })),
   ];
 
@@ -1310,7 +1329,7 @@ function App() {
                       <>
                         <div className="next-time">{nextDose.slot.scheduledTime}</div>
                         <div className="next-name">{nextDose.med.name} · {nextDose.med.dosage} ({nextDose.slot.timeSlot})</div>
-                        <div className="next-sub">{nextDose.slot.tablets_per_dose} tab · {nextDose.med.instructions} · {fmtIn(nextDose.mins - nowMins)}</div>
+                        <div className="next-sub">{nextDose.slot.tablets_per_dose} {unitOf(nextDose.med.form)} · {nextDose.med.instructions} · {fmtIn(nextDose.mins - nowMins)}</div>
                         <button type="button" className="next-btn" onClick={() => handleDoseStatus(nextDose.med.id, "Taken", nextDose.slot.id)}>
                           Mark as taken
                         </button>
@@ -1509,7 +1528,7 @@ function App() {
                       <div key={key} className="reminder-row">
                         <div>
                           <strong>{m.name} ({m.dosage})</strong>
-                          <div className="row-sub">{freqLabel(m)} · {slot.timeSlot} · {slot.tablets_per_dose} tab · {m.instructions}</div>
+                          <div className="row-sub">{freqLabel(m)} · {slot.timeSlot} · {slot.tablets_per_dose} {unitOf(m.form)} · {m.instructions}</div>
                         </div>
                         <span className="time-chip">{slot.scheduledTime}</span>
                       </div>
@@ -1608,7 +1627,7 @@ function App() {
                           <div key={key} className="reminder-row">
                             <div>
                               <strong>{slot.scheduledTime} — {m.name} ({m.dosage})</strong>
-                              <div className="row-sub">{slot.timeSlot} · {slot.tablets_per_dose} tab · {m.instructions}</div>
+                              <div className="row-sub">{slot.timeSlot} · {slot.tablets_per_dose} {unitOf(m.form)} · {m.instructions}</div>
                             </div>
                             {s ? statusBadge(s) : <span className="category-tag">{selDay > todayStr ? "Upcoming" : "No record"}</span>}
                           </div>
@@ -1936,7 +1955,7 @@ function App() {
 export function StockRefillTrendCard({ meds, predictions, history, trendSeries }) {
   const today = todayISO();
 
-  const stockItems = meds.map((m) => {
+  const stockItems = meds.filter((m) => m.form !== "Ointment").map((m) => {
     const pred = predictions?.[m.id] || {};
     const avgDaily = Math.max(
       0.25,
@@ -2026,7 +2045,7 @@ export function StockRefillTrendCard({ meds, predictions, history, trendSeries }
                 <div className="stock-overview-top">
                   <strong className="ref-med-title">{item.name}</strong>
                   <span className={item.isLow ? "stock-qty-low" : "stock-qty-ok"}>
-                    {item.stock} / {item.baseline} tablets
+                    {item.stock} / {item.baseline}
                   </span>
                 </div>
                 <div className="stock-meter-track">
