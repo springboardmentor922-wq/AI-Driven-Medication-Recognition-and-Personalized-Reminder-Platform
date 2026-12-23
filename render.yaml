@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: pillsync-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: TIME_ZONE
+        value: UTC
+      - key: LOW_STOCK_DAYS
+        value: "7"
+      - key: OCR_MAX_UPLOAD_BYTES
+        value: "5242880"
+      - key: OCR_MAX_IMAGE_DIMENSION
+        value: "2400"
