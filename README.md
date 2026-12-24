@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://pill-sync-hazel.vercel.app/">Live Application</a> •
   <a href="https://github.com/Shivamstar394/PillSync">Source Code</a> •
-  <a href="https://youtu.be/mEjiP3DoAlo">Demo Video</a>
+  <a href="https://lnkd.in/p/dgSGxtuf">Demo Video</a>
 </p>
 
 ---
@@ -329,7 +329,7 @@ A complete walkthrough of the PillSync application is available below.
 
 **Application Demonstration (5–10 Minutes)**
 
-[![PillSync Application Demonstration](https://img.shields.io/badge/Watch-PillSync%20Demo-blue?style=for-the-badge)](https://youtu.be/mEjiP3DoAlo)
+[![PillSync Application Demonstration](https://img.shields.io/badge/Watch-PillSync%20Demo-blue?style=for-the-badge)](https://lnkd.in/p/dgSGxtuf)
 
 The demonstration covers:
 
