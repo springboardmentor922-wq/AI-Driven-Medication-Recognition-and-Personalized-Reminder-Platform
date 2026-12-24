@@ -43,3 +43,9 @@ export const getAssignedPatientDetails = async (patientId) => {
 
   return response.data.patient;
 };
+
+// Get caregivers assigned to the logged-in patient
+export const getMyCaregivers = async () => {
+  const response = await api.get("/profiles/patient/assigned-caregivers");
+  return response.data.caregivers;
+};

@@ -283,6 +283,47 @@ def get_assigned_patients(
         "patients": patients
     }
 
+@router.get("/patient/assigned-caregivers")
+def get_patient_assigned_caregivers(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.PATIENT))
+):
+    results = (
+        db.query(
+            User,
+            CaregiverProfile,
+            PatientCaregiverAssignment
+        )
+        .join(
+            PatientCaregiverAssignment,
+            PatientCaregiverAssignment.caregiver_id == User.id
+        )
+        .outerjoin(
+            CaregiverProfile,
+            CaregiverProfile.user_id == User.id
+        )
+        .filter(
+            PatientCaregiverAssignment.patient_id == current_user.id,
+            PatientCaregiverAssignment.is_active.is_(True),
+            User.role == UserRole.CAREGIVER,
+            User.is_active.is_(True)
+        )
+        .all()
+    )
+
+    caregivers = []
+
+    for caregiver, profile, assignment in results:
+        caregivers.append({
+            "id": caregiver.id,
+            "full_name": caregiver.full_name,
+            "email": caregiver.email,
+            "phone": profile.phone if profile else None,
+            "is_active": assignment.is_active
+        })
+
+    return {"caregivers": caregivers}
+
 @router.post(
     "/assign-patient",
     status_code=status.HTTP_201_CREATED

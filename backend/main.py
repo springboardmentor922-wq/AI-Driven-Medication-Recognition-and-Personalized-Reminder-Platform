@@ -13,7 +13,7 @@ from backend.routers.medications import router as medications_router
 from backend.routers.health_conditions import router as health_conditions_router
 from backend.routers.admin import router as admin_router
 from backend.routers.notifications import router as notifications_router
-
+from backend.routers.ocr import router as ocr_router
 from backend.services.scheduler_service import (
     start_scheduler,
     stop_scheduler
@@ -77,7 +77,7 @@ app.include_router(medications_router)
 app.include_router(health_conditions_router)
 app.include_router(admin_router)
 app.include_router(notifications_router)
-
+app.include_router(ocr_router)
 
 # Root endpoint
 @app.get("/")

@@ -10,7 +10,8 @@ from sqlalchemy import (
     Date,
     Time,
     UniqueConstraint,
-    JSON
+    JSON,
+    Numeric
 )
 from sqlalchemy.sql import func
 from backend.database import Base
@@ -119,12 +120,97 @@ class Medication(Base):
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=True)
     instructions = Column(String(500), nullable=True)
+        # MILESTONE 3 - MEDICATION STOCK
+    stock_quantity = Column(Numeric(10, 2), nullable=True)
+    stock_unit = Column(String(30), nullable=True)
+    quantity_per_dose = Column(Numeric(10, 2), nullable=True)
+    low_stock_threshold = Column(Numeric(10, 2), nullable=True)
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False
     )
 
+# ==========================================================
+# MILESTONE 3 - MEDICATION STOCK TRANSACTION HISTORY
+# ==========================================================
+
+class MedicationStockTransaction(Base):
+    __tablename__ = "medication_stock_transactions"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    medication_id = Column(
+        Integer,
+        ForeignKey("medications.id"),
+        nullable=False,
+        index=True
+    )
+
+    patient_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True
+    )
+
+    dose_id = Column(
+        Integer,
+        ForeignKey("medication_doses.id"),
+        nullable=True,
+        index=True
+    )
+
+    transaction_type = Column(String(30), nullable=False)
+
+    quantity_change = Column(Numeric(10, 2), nullable=False)
+    previous_quantity = Column(Numeric(10, 2), nullable=False)
+    new_quantity = Column(Numeric(10, 2), nullable=False)
+
+    note = Column(String(255), nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+# ==========================================================
+# MILESTONE 3 - LOW STOCK NOTIFICATION LOG
+# ==========================================================
+
+class LowStockNotificationLog(Base):
+    __tablename__ = "low_stock_notification_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    medication_id = Column(
+        Integer,
+        ForeignKey("medications.id"),
+        unique=True,
+        nullable=False,
+        index=True
+    )
+
+    patient_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True
+    )
+
+    push_sent = Column(Boolean, default=False, nullable=False)
+    email_sent = Column(Boolean, default=False, nullable=False)
+    last_attempt_at = Column(DateTime(timezone=True), nullable=True)
+
+    is_active = Column(Boolean, default=False, nullable=False)
+
+    notified_at = Column(DateTime(timezone=True), nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
 
 class HealthCondition(Base):
     __tablename__ = "health_conditions"

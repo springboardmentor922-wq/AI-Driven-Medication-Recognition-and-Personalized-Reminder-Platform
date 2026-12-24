@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 from backend.services.dose_service import generate_doses_for_date
 from backend.database import get_db
 from sqlalchemy.exc import SQLAlchemyError
+from decimal import Decimal
 from backend.models import (
     User,
     Medication,
@@ -13,8 +14,8 @@ from backend.models import (
     MedicationSchedule,
     MedicationRecurrence,
     MedicationDose,
+    MedicationStockTransaction,
     DoseStatus
-
 )
 
 from backend.schemas import (
@@ -24,8 +25,18 @@ from backend.schemas import (
     MedicationScheduleResponse,
     MedicationRecurrenceCreate,
     MedicationRecurrenceResponse,
+    CaregiverMedicationStockResponse,
     MedicationDoseResponse,
-    DoseActionRequest
+    DoseActionRequest,
+    CaregiverMedicationScheduleResponse,
+    MedicationStockUpdate,
+    MedicationStockAdjustment,
+    MedicationStockResponse,
+    MedicationStockTransactionResponse,
+    MedicationRefillPredictionResponse,
+    MedicationAdherenceResponse,
+    MedicationLowStockThresholdUpdate,
+    MedicationLowStockThresholdResponse,
 )
 from backend.routers.dependencies import get_current_user, require_role
 
@@ -257,7 +268,7 @@ def update_medication(
     medication_data: MedicationCreate,
     current_user: User = Depends(require_role(UserRole.PATIENT)),
     db: Session = Depends(get_db)
-)
+):
     medication = get_patient_medication(
         medication_id,
         current_user.id,
@@ -334,6 +345,13 @@ def delete_medication(
                 )
             )
     # No dose history exists, so related records can safely be removed.
+        # Remove stock ledger records before deleting the medication.
+    db.query(MedicationStockTransaction).filter(
+        MedicationStockTransaction.medication_id == medication_id,
+        MedicationStockTransaction.patient_id == current_user.id
+    ).delete(synchronize_session=False)
+
+    db.flush()
 
     recurrence = (
         db.query(MedicationRecurrence)
@@ -727,6 +745,324 @@ def get_patient_doses(
     return doses
 
 
+@router.get(
+    "/patient/{patient_id}/doses",
+    response_model=list[MedicationDoseResponse]
+)
+def get_assigned_patient_doses(
+    patient_id: int,
+    target_date: date = None,
+    period: str = None,
+    current_user: User = Depends(require_role(UserRole.CAREGIVER)),
+    db: Session = Depends(get_db)
+):
+    assignment = (
+        db.query(PatientCaregiverAssignment)
+        .filter(
+            PatientCaregiverAssignment.patient_id == patient_id,
+            PatientCaregiverAssignment.caregiver_id == current_user.id,
+            PatientCaregiverAssignment.is_active == True
+        )
+        .first()
+    )
+
+    if not assignment:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not assigned to this patient."
+        )
+
+    query = (
+        db.query(MedicationDose, Medication)
+        .join(
+            Medication,
+            MedicationDose.medication_id == Medication.id
+        )
+        .filter(
+            MedicationDose.patient_id == patient_id,
+            Medication.patient_id == patient_id
+        )
+    )
+
+    if period is not None:
+        period = period.lower()
+
+        if period not in ["daily", "weekly", "monthly"]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Period must be daily, weekly, or monthly."
+            )
+
+        selected_date = target_date or date.today()
+
+        if period == "daily":
+            start_date = selected_date
+            end_date = start_date + timedelta(days=1)
+
+        elif period == "weekly":
+            start_date = selected_date - timedelta(
+                days=selected_date.weekday()
+            )
+            end_date = start_date + timedelta(days=7)
+
+        else:
+            start_date = selected_date.replace(day=1)
+
+            if start_date.month == 12:
+                end_date = date(start_date.year + 1, 1, 1)
+            else:
+                end_date = date(
+                    start_date.year,
+                    start_date.month + 1,
+                    1
+                )
+
+        query = query.filter(
+            MedicationDose.scheduled_datetime >= datetime.combine(
+                start_date, time.min
+            ),
+            MedicationDose.scheduled_datetime < datetime.combine(
+                end_date, time.min
+            )
+        )
+
+    elif target_date is not None:
+        query = query.filter(
+            MedicationDose.scheduled_datetime >= datetime.combine(
+                target_date, time.min
+            ),
+            MedicationDose.scheduled_datetime < datetime.combine(
+                target_date + timedelta(days=1), time.min
+            )
+        )
+
+    results = query.order_by(
+        MedicationDose.scheduled_datetime.asc()
+    ).all()
+
+    doses = []
+
+    for dose, medication in results:
+        dose_data = MedicationDoseResponse.model_validate(dose)
+        dose_data.medicine_name = medication.medicine_name
+        dose_data.dosage = medication.dosage
+        dose_data.frequency = medication.frequency
+        doses.append(dose_data)
+
+    return doses
+
+
+@router.get(
+    "/patient/{patient_id}/analytics/adherence",
+    response_model=MedicationAdherenceResponse
+)
+def get_assigned_patient_adherence(
+    patient_id: int,
+    period: str = "monthly",
+    target_date: date = None,
+    current_user: User = Depends(require_role(UserRole.CAREGIVER)),
+    db: Session = Depends(get_db)
+):
+    assignment = (
+        db.query(PatientCaregiverAssignment)
+        .filter(
+            PatientCaregiverAssignment.patient_id == patient_id,
+            PatientCaregiverAssignment.caregiver_id == current_user.id,
+            PatientCaregiverAssignment.is_active == True
+        )
+        .first()
+    )
+
+    if not assignment:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not assigned to this patient."
+        )
+
+    period = period.lower()
+
+    if period not in ["daily", "weekly", "monthly"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Period must be daily, weekly, or monthly."
+        )
+
+    selected_date = target_date or date.today()
+
+    if period == "daily":
+        start_date = selected_date
+        exclusive_end_date = start_date + timedelta(days=1)
+
+    elif period == "weekly":
+        start_date = selected_date - timedelta(
+            days=selected_date.weekday()
+        )
+        exclusive_end_date = start_date + timedelta(days=7)
+
+    else:
+        start_date = selected_date.replace(day=1)
+
+        if start_date.month == 12:
+            exclusive_end_date = date(
+                start_date.year + 1, 1, 1
+            )
+        else:
+            exclusive_end_date = date(
+                start_date.year,
+                start_date.month + 1,
+                1
+            )
+
+    doses = (
+        db.query(MedicationDose)
+        .join(
+            Medication,
+            MedicationDose.medication_id == Medication.id
+        )
+        .filter(
+            MedicationDose.patient_id == patient_id,
+            Medication.patient_id == patient_id,
+            MedicationDose.scheduled_datetime >= datetime.combine(
+                start_date, time.min
+            ),
+            MedicationDose.scheduled_datetime < datetime.combine(
+                exclusive_end_date, time.min
+            ),
+            MedicationDose.status != DoseStatus.CANCELLED
+        )
+        .all()
+    )
+
+    taken_doses = sum(
+        1 for dose in doses
+        if dose.status == DoseStatus.TAKEN
+    )
+
+    missed_doses = sum(
+        1 for dose in doses
+        if dose.status == DoseStatus.MISSED
+    )
+
+    pending_doses = sum(
+        1 for dose in doses
+        if dose.status == DoseStatus.PENDING
+    )
+
+    total_doses = taken_doses + missed_doses + pending_doses
+    completed_doses = taken_doses + missed_doses
+
+    adherence_percentage = (
+        round((taken_doses / completed_doses) * 100, 2)
+        if completed_doses > 0
+        else 0.0
+    )
+
+    message = (
+        "No completed doses were recorded for this period."
+        if completed_doses == 0
+        else "Adherence calculated from completed medication doses."
+    )
+
+    return MedicationAdherenceResponse(
+        patient_id=patient_id,
+        period=period,
+        start_date=start_date,
+        end_date=exclusive_end_date - timedelta(days=1),
+        total_doses=total_doses,
+        taken_doses=taken_doses,
+        missed_doses=missed_doses,
+        pending_doses=pending_doses,
+        adherence_percentage=adherence_percentage,
+        completed_doses=completed_doses,
+        message=message
+    )
+
+@router.get(
+    "/patient/{patient_id}/schedules",
+    response_model=list[CaregiverMedicationScheduleResponse]
+)
+def get_assigned_patient_schedules(
+    patient_id: int,
+    current_user: User = Depends(require_role(UserRole.CAREGIVER)),
+    db: Session = Depends(get_db)
+):
+    assignment = db.query(PatientCaregiverAssignment).filter(
+        PatientCaregiverAssignment.patient_id == patient_id,
+        PatientCaregiverAssignment.caregiver_id == current_user.id,
+        PatientCaregiverAssignment.is_active == True
+    ).first()
+
+    if not assignment:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not assigned to this patient."
+        )
+
+    schedules = (
+        db.query(MedicationSchedule, Medication)
+        .join(
+            Medication,
+            MedicationSchedule.medication_id == Medication.id
+        )
+        .filter(Medication.patient_id == patient_id)
+        .order_by(
+            Medication.medicine_name,
+            MedicationSchedule.scheduled_time
+        )
+        .all()
+    )
+
+    return [
+        CaregiverMedicationScheduleResponse(
+            medication_id=medication.id,
+            medicine_name=medication.medicine_name,
+            dosage=medication.dosage,
+            scheduled_time=schedule.scheduled_time,
+            is_active=schedule.is_active
+        )
+        for schedule, medication in schedules
+    ]
+
+@router.get(
+    "/patient/{patient_id}/stock",
+    response_model=list[CaregiverMedicationStockResponse]
+)
+def get_assigned_patient_stock(
+    patient_id: int,
+    current_user: User = Depends(require_role(UserRole.CAREGIVER)),
+    db: Session = Depends(get_db)
+):
+    assignment = db.query(PatientCaregiverAssignment).filter(
+        PatientCaregiverAssignment.patient_id == patient_id,
+        PatientCaregiverAssignment.caregiver_id == current_user.id,
+        PatientCaregiverAssignment.is_active == True
+    ).first()
+
+    if not assignment:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not assigned to this patient."
+        )
+
+    medications = db.query(Medication).filter(
+        Medication.patient_id == patient_id
+    ).order_by(Medication.medicine_name).all()
+
+    return [
+        CaregiverMedicationStockResponse(
+            medication_id=medication.id,
+            medicine_name=medication.medicine_name,
+            stock_quantity=medication.stock_quantity,
+            stock_unit=medication.stock_unit,
+            low_stock_threshold=medication.low_stock_threshold,
+            is_low_stock=(
+                medication.stock_quantity is not None
+                and medication.low_stock_threshold is not None
+                and medication.stock_quantity <= medication.low_stock_threshold
+            )
+        )
+        for medication in medications
+    ]
 # ==========================================
 # MILESTONE 2: DOSE ACTIONS
 # ==========================================
@@ -735,6 +1071,7 @@ def get_patient_doses(
     "/doses/{dose_id}/action",
     response_model=MedicationDoseResponse
 )
+
 def update_dose_action(
     dose_id: int,
     action_data: DoseActionRequest,
@@ -743,78 +1080,712 @@ def update_dose_action(
 ):
     """
     Mark a dose as taken, missed, or snooze its reminder.
-    Patients can update only their own dose records.
+
+    Stock is deducted only when a pending dose is successfully
+    marked as taken. Dose status, stock and ledger are committed
+    in one transaction.
     """
 
-    dose = (
-        db.query(MedicationDose)
-        .filter(
-            MedicationDose.id == dose_id,
-            MedicationDose.patient_id == current_user.id
-        )
-        .first()
-    )
-
-    if not dose:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Dose record not found."
+    try:
+        # Lock the dose to prevent concurrent duplicate actions.
+        dose = (
+            db.query(MedicationDose)
+            .filter(
+                MedicationDose.id == dose_id,
+                MedicationDose.patient_id == current_user.id
+            )
+            .with_for_update()
+            .first()
         )
 
-    # Do not allow changing an already completed dose.
-    if dose.status != DoseStatus.PENDING:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This dose has already been completed."
-        )
-
-    if action_data.action == "taken":
-        dose.status = DoseStatus.TAKEN
-        dose.taken_at = datetime.now()
-        dose.snoozed_until = None
-
-    elif action_data.action == "missed":
-        dose.status = DoseStatus.MISSED
-        dose.taken_at = None
-        dose.snoozed_until = None
-
-    elif action_data.action == "snooze":
-        # Do not allow snoozing before the scheduled dose time.
-        if datetime.now() < dose.scheduled_datetime:
+        if not dose:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="You can only snooze a dose after its scheduled time."
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Dose record not found."
             )
 
-        if not action_data.snooze_minutes:
+        if dose.status != DoseStatus.PENDING:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Snooze duration is required."
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This dose has already been completed."
             )
 
-        dose.snoozed_until = (
-            datetime.now()
-            + timedelta(minutes=action_data.snooze_minutes)
+        # Lock the associated medication while checking or changing stock.
+        medication = (
+            db.query(Medication)
+            .filter(
+                Medication.id == dose.medication_id,
+                Medication.patient_id == current_user.id
+            )
+            .with_for_update()
+            .first()
         )
 
-    db.commit()
-    db.refresh(dose)
+        if not medication:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Associated medication not found."
+            )
 
+        if action_data.action == "taken":
 
-    medication = (
-        db.query(Medication)
-        .filter(
-            Medication.id == dose.medication_id,
-            Medication.patient_id == current_user.id
-        )
-        .first()
-    )
+            stock_values = (
+                medication.stock_quantity,
+                medication.stock_unit,
+                medication.quantity_per_dose
+            )
 
-    dose_data = MedicationDoseResponse.model_validate(dose)
+            # Existing medicines without configured stock remain supported.
+            if all(value is None for value in stock_values):
+                pass
 
-    if medication:
+            # Reject incomplete stock configuration.
+            elif any(value is None for value in stock_values):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Medication stock configuration is incomplete. "
+                        "Please configure stock before recording this dose."
+                    )
+                )
+
+            else:
+                current_stock = Decimal(
+                    str(medication.stock_quantity)
+                )
+                quantity_to_deduct = Decimal(
+                    str(medication.quantity_per_dose)
+                )
+
+                if current_stock < 0 or quantity_to_deduct <= 0:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Medication stock configuration is invalid."
+                    )
+
+                if current_stock < quantity_to_deduct:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=(
+                            f"Insufficient stock. Available: "
+                            f"{current_stock} {medication.stock_unit}; "
+                            f"required: {quantity_to_deduct} "
+                            f"{medication.stock_unit}."
+                        )
+                    )
+
+                previous_stock = current_stock
+                new_stock = current_stock - quantity_to_deduct
+
+                medication.stock_quantity = new_stock
+
+                stock_transaction = MedicationStockTransaction(
+                    medication_id=medication.id,
+                    patient_id=current_user.id,
+                    dose_id=dose.id,
+                    transaction_type="DOSE_TAKEN",
+                    quantity_change=-quantity_to_deduct,
+                    previous_quantity=previous_stock,
+                    new_quantity=new_stock,
+                    note="Stock deducted after dose marked as taken."
+                )
+
+                db.add(stock_transaction)
+
+            dose.status = DoseStatus.TAKEN
+            dose.taken_at = datetime.now()
+            dose.snoozed_until = None
+
+        elif action_data.action == "missed":
+
+            dose.status = DoseStatus.MISSED
+            dose.taken_at = None
+            dose.snoozed_until = None
+
+        elif action_data.action == "snooze":
+
+            if datetime.now() < dose.scheduled_datetime:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "You can only snooze a dose after its scheduled time."
+                    )
+                )
+
+            if not action_data.snooze_minutes:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Snooze duration is required."
+                )
+
+            dose.snoozed_until = (
+                datetime.now()
+                + timedelta(minutes=action_data.snooze_minutes)
+            )
+
+        # Dose, medication stock and stock ledger commit together.
+        db.commit()
+        db.refresh(dose)
+        db.refresh(medication)
+
+        dose_data = MedicationDoseResponse.model_validate(dose)
         dose_data.medicine_name = medication.medicine_name
         dose_data.dosage = medication.dosage
         dose_data.frequency = medication.frequency
 
-    return dose_data
+        return dose_data
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except SQLAlchemyError as e:
+        db.rollback()
+        print("DOSE ACTION / STOCK UPDATE ERROR:", repr(e))
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to update dose and medication stock."
+        )
+
+
+# ==========================================
+# MILESTONE 3: MEDICATION STOCK MANAGEMENT
+# ==========================================
+
+@router.put(
+    "/{medication_id}/stock/threshold",
+    response_model=MedicationLowStockThresholdResponse
+)
+def configure_low_stock_threshold(
+    medication_id: int,
+    threshold_data: MedicationLowStockThresholdUpdate,
+    current_user: User = Depends(require_role(UserRole.PATIENT)),
+    db: Session = Depends(get_db)
+):
+    """Configure the low-stock alert threshold for a medication."""
+
+    medication = get_patient_medication(
+        medication_id,
+        current_user.id,
+        db
+    )
+
+    if medication.stock_quantity is None or medication.stock_unit is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Configure medication stock before setting a low-stock threshold."
+        )
+
+    medication.low_stock_threshold = threshold_data.low_stock_threshold
+
+    try:
+        db.commit()
+        db.refresh(medication)
+
+        return MedicationLowStockThresholdResponse(
+            medication_id=medication.id,
+            low_stock_threshold=medication.low_stock_threshold,
+            stock_quantity=medication.stock_quantity,
+            stock_unit=medication.stock_unit
+        )
+
+    except SQLAlchemyError as e:
+        db.rollback()
+        print("LOW STOCK THRESHOLD UPDATE ERROR:", repr(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to configure low-stock threshold."
+        )
+
+@router.put(
+    "/{medication_id}/stock",
+    response_model=MedicationStockResponse
+)
+def configure_medication_stock(
+    medication_id: int,
+    stock_data: MedicationStockUpdate,
+    current_user: User = Depends(require_role(UserRole.PATIENT)),
+    db: Session = Depends(get_db)
+):
+    """Configure initial stock for a medication."""
+
+    try:
+        medication = (
+            db.query(Medication)
+            .filter(
+                Medication.id == medication_id,
+                Medication.patient_id == current_user.id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if not medication:
+            raise HTTPException(status_code=404, detail="Medication not found.")
+
+        if any(value is not None for value in (
+            medication.stock_quantity,
+            medication.stock_unit,
+            medication.quantity_per_dose
+        )):
+            raise HTTPException(
+                status_code=409,
+                detail="Stock is already configured. Use stock adjustments."
+            )
+
+        quantity = Decimal(str(stock_data.stock_quantity))
+        per_dose = Decimal(str(stock_data.quantity_per_dose))
+
+        medication.stock_quantity = quantity
+        medication.stock_unit = stock_data.stock_unit
+        medication.quantity_per_dose = per_dose
+
+        db.add(MedicationStockTransaction(
+            medication_id=medication.id,
+            patient_id=current_user.id,
+            transaction_type="INITIAL",
+            quantity_change=quantity,
+            previous_quantity=Decimal("0"),
+            new_quantity=quantity,
+            note="Initial stock configured."
+        ))
+
+        db.commit()
+        db.refresh(medication)
+
+        return MedicationStockResponse(
+            medication_id=medication.id,
+            stock_quantity=medication.stock_quantity,
+            stock_unit=medication.stock_unit,
+            quantity_per_dose=medication.quantity_per_dose,
+            low_stock_threshold=medication.low_stock_threshold
+        )
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except SQLAlchemyError as e:
+        db.rollback()
+        print("INITIAL STOCK CONFIGURATION ERROR:", repr(e))
+        raise HTTPException(status_code=500, detail="Unable to configure medication stock.")
+
+
+@router.get(
+    "/{medication_id}/stock",
+    response_model=MedicationStockResponse
+)
+def get_medication_stock(
+    medication_id: int,
+    current_user: User = Depends(require_role(UserRole.PATIENT)),
+    db: Session = Depends(get_db)
+):
+    medication = get_patient_medication(medication_id, current_user.id, db)
+
+    return MedicationStockResponse(
+        medication_id=medication.id,
+        stock_quantity=medication.stock_quantity,
+        stock_unit=medication.stock_unit,
+        quantity_per_dose=medication.quantity_per_dose,
+        low_stock_threshold=medication.low_stock_threshold
+    )
+
+
+@router.post(
+    "/{medication_id}/stock/adjustments",
+    response_model=MedicationStockResponse
+)
+def adjust_medication_stock(
+    medication_id: int,
+    adjustment: MedicationStockAdjustment,
+    current_user: User = Depends(require_role(UserRole.PATIENT)),
+    db: Session = Depends(get_db)
+):
+    """Manually add or remove medication stock."""
+
+    try:
+        medication = (
+            db.query(Medication)
+            .filter(
+                Medication.id == medication_id,
+                Medication.patient_id == current_user.id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if not medication:
+            raise HTTPException(status_code=404, detail="Medication not found.")
+
+        if (
+            medication.stock_quantity is None
+            or medication.stock_unit is None
+            or medication.quantity_per_dose is None
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Configure medication stock before making adjustments."
+            )
+
+        previous_stock = Decimal(str(medication.stock_quantity))
+        quantity = Decimal(str(adjustment.quantity))
+
+        if adjustment.action == "add":
+            new_stock = previous_stock + quantity
+            transaction_type = "MANUAL_ADD"
+            quantity_change = quantity
+        else:
+            if quantity > previous_stock:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Cannot remove more stock than is currently available."
+                )
+
+            new_stock = previous_stock - quantity
+            transaction_type = "MANUAL_REMOVE"
+            quantity_change = -quantity
+
+        medication.stock_quantity = new_stock
+
+        db.add(MedicationStockTransaction(
+            medication_id=medication.id,
+            patient_id=current_user.id,
+            transaction_type=transaction_type,
+            quantity_change=quantity_change,
+            previous_quantity=previous_stock,
+            new_quantity=new_stock,
+            note=adjustment.note
+        ))
+
+        db.commit()
+        db.refresh(medication)
+
+        return MedicationStockResponse(
+            medication_id=medication.id,
+            stock_quantity=medication.stock_quantity,
+            stock_unit=medication.stock_unit,
+            quantity_per_dose=medication.quantity_per_dose,
+            low_stock_threshold=medication.low_stock_threshold
+        )
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except SQLAlchemyError as e:
+        db.rollback()
+        print("STOCK ADJUSTMENT ERROR:", repr(e))
+        raise HTTPException(status_code=500, detail="Unable to adjust medication stock.")
+
+
+@router.get(
+    "/{medication_id}/stock/transactions",
+    response_model=list[MedicationStockTransactionResponse]
+)
+def get_medication_stock_transactions(
+    medication_id: int,
+    current_user: User = Depends(require_role(UserRole.PATIENT)),
+    db: Session = Depends(get_db)
+):
+    """Return stock transaction history for a patient's medication."""
+
+    get_patient_medication(medication_id, current_user.id, db)
+
+    return (
+        db.query(MedicationStockTransaction)
+        .filter(
+            MedicationStockTransaction.medication_id == medication_id,
+            MedicationStockTransaction.patient_id == current_user.id
+        )
+        .order_by(
+            MedicationStockTransaction.created_at.desc(),
+            MedicationStockTransaction.id.desc()
+        )
+        .all()
+    )
+
+
+
+# ==========================================
+# MILESTONE 3 - MEDICATION REFILL PREDICTION
+# ==========================================
+
+@router.get(
+    "/{medication_id}/refill-prediction",
+    response_model=MedicationRefillPredictionResponse
+)
+def get_medication_refill_prediction(
+    medication_id: int,
+    current_user: User = Depends(require_role(UserRole.PATIENT)),
+    db: Session = Depends(get_db)
+):
+    """Predict medication refill needs using actual stock consumption."""
+
+    medication = get_patient_medication(
+        medication_id,
+        current_user.id,
+        db
+    )
+
+    # Validate stock configuration
+    if (
+        medication.stock_quantity is None
+        or medication.stock_unit is None
+        or medication.quantity_per_dose is None
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Configure medication stock before requesting refill prediction."
+        )
+
+    current_stock = Decimal(str(medication.stock_quantity))
+    today = date.today()
+    analysis_start = datetime.now() - timedelta(days=30)
+
+    # Check whether medication is out of stock
+    if current_stock <= 0:
+        return MedicationRefillPredictionResponse(
+            medication_id=medication.id,
+            medicine_name=medication.medicine_name,
+            current_stock=current_stock,
+            stock_unit=medication.stock_unit,
+            analysis_period_days=30,
+            prediction_status="out_of_stock",
+            estimated_days_remaining=0,
+            predicted_depletion_date=today,
+            recommended_refill_date=today,
+            message="Medication stock is empty. Refill is needed immediately."
+        )
+
+    # Fetch actual medication consumption transactions
+    transactions = (
+        db.query(MedicationStockTransaction)
+        .filter(
+            MedicationStockTransaction.medication_id == medication.id,
+            MedicationStockTransaction.patient_id == current_user.id,
+            MedicationStockTransaction.transaction_type == "DOSE_TAKEN",
+            MedicationStockTransaction.created_at >= analysis_start,
+            MedicationStockTransaction.quantity_change < 0
+        )
+        .all()
+    )
+
+    # Calculate total actual consumption
+    total_consumption = sum(
+        (
+            abs(Decimal(str(transaction.quantity_change)))
+            for transaction in transactions
+        ),
+        Decimal("0")
+    )
+
+    # Check whether any consumption was recorded
+    if total_consumption <= 0:
+        return MedicationRefillPredictionResponse(
+            medication_id=medication.id,
+            medicine_name=medication.medicine_name,
+            current_stock=current_stock,
+            stock_unit=medication.stock_unit,
+            analysis_period_days=30,
+            prediction_status="insufficient_data",
+            message=(
+                "No recorded medication consumption was found in the last "
+                "30 days. More consumption data is required for refill prediction."
+            )
+        )
+
+    # Count distinct calendar days with recorded consumption
+    consumption_days = {
+        transaction.created_at.date()
+        for transaction in transactions
+        if transaction.created_at is not None
+    }
+
+    # Require at least 7 distinct consumption days
+    if len(consumption_days) < 7:
+        return MedicationRefillPredictionResponse(
+            medication_id=medication.id,
+            medicine_name=medication.medicine_name,
+            current_stock=current_stock,
+            stock_unit=medication.stock_unit,
+            analysis_period_days=30,
+            prediction_status="insufficient_data",
+            message=(
+                f"Consumption was recorded on only {len(consumption_days)} "
+                "distinct days in the last 30 days. At least 7 distinct "
+                "days are required for a reliable refill prediction."
+            )
+        )
+
+    # Calculate average daily consumption over 30 days
+    average_daily_consumption = (
+        total_consumption / Decimal("30")
+    )
+
+    # Estimate remaining stock duration
+    estimated_days = int(
+        current_stock / average_daily_consumption
+    )
+
+    # Predict stock depletion date
+    depletion_date = today + timedelta(days=estimated_days)
+
+    # Recommend refilling 5 days before depletion
+    refill_date = depletion_date - timedelta(days=5)
+
+    # Do not recommend a past refill date
+    if refill_date < today:
+        refill_date = today
+
+    # Return refill prediction
+    return MedicationRefillPredictionResponse(
+        medication_id=medication.id,
+        medicine_name=medication.medicine_name,
+        current_stock=current_stock,
+        stock_unit=medication.stock_unit,
+        average_daily_consumption=average_daily_consumption.quantize(
+            Decimal("0.01")
+        ),
+        estimated_days_remaining=estimated_days,
+        predicted_depletion_date=depletion_date,
+        recommended_refill_date=refill_date,
+        analysis_period_days=30,
+        prediction_status="prediction_available",
+        message=(
+            "Refill prediction calculated from recorded medication consumption."
+        )
+    )
+
+
+# ==========================================
+# MILESTONE 3: MEDICATION ADHERENCE ANALYTICS
+# ==========================================
+
+@router.get(
+    "/analytics/adherence",
+    response_model=MedicationAdherenceResponse
+)
+def get_medication_adherence(
+    period: str = "monthly",
+    target_date: date = None,
+    current_user: User = Depends(require_role(UserRole.PATIENT)),
+    db: Session = Depends(get_db)
+):
+    """
+    Retrieve medication adherence analytics for the logged-in patient.
+
+    Supported periods:
+    - daily
+    - weekly
+    - monthly
+
+    Cancelled doses are excluded from analytics.
+    """
+
+    period = period.lower()
+
+    if period not in ["daily", "weekly", "monthly"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Period must be daily, weekly, or monthly."
+        )
+
+    selected_date = target_date or date.today()
+
+    # Calculate the reporting date range
+    if period == "daily":
+        start_date = selected_date
+        exclusive_end_date = start_date + timedelta(days=1)
+
+    elif period == "weekly":
+        start_date = selected_date - timedelta(
+            days=selected_date.weekday()
+        )
+        exclusive_end_date = start_date + timedelta(days=7)
+
+    else:
+        start_date = selected_date.replace(day=1)
+
+        if start_date.month == 12:
+            exclusive_end_date = date(
+                start_date.year + 1, 1, 1
+            )
+        else:
+            exclusive_end_date = date(
+                start_date.year,
+                start_date.month + 1,
+                1
+            )
+
+    # Fetch only the logged-in patient's medication doses
+    doses = (
+        db.query(MedicationDose)
+        .join(
+            Medication,
+            MedicationDose.medication_id == Medication.id
+        )
+        .filter(
+            MedicationDose.patient_id == current_user.id,
+            Medication.patient_id == current_user.id,
+            MedicationDose.scheduled_datetime >= datetime.combine(
+                start_date, time.min
+            ),
+            MedicationDose.scheduled_datetime < datetime.combine(
+                exclusive_end_date, time.min
+            ),
+            MedicationDose.status != DoseStatus.CANCELLED
+        )
+        .all()
+    )
+
+    # Calculate dose counts
+    taken_doses = sum(
+        1 for dose in doses
+        if dose.status == DoseStatus.TAKEN
+    )
+
+    missed_doses = sum(
+        1 for dose in doses
+        if dose.status == DoseStatus.MISSED
+    )
+
+    pending_doses = sum(
+        1 for dose in doses
+        if dose.status == DoseStatus.PENDING
+    )
+
+    total_doses = (
+        taken_doses + missed_doses + pending_doses
+    )
+
+    completed_doses = taken_doses + missed_doses
+
+    # Calculate adherence percentage
+    adherence_percentage = (
+        round((taken_doses / completed_doses) * 100, 2)
+        if completed_doses > 0
+        else 0.0
+    )
+
+    if completed_doses == 0:
+        message = (
+            "No completed doses were recorded for this period."
+        )
+    else:
+        message = (
+            "Adherence calculated from completed medication doses."
+        )
+
+    return MedicationAdherenceResponse(
+        patient_id=current_user.id,
+        period=period,
+        start_date=start_date,
+        end_date=exclusive_end_date - timedelta(days=1),
+        total_doses=total_doses,
+        taken_doses=taken_doses,
+        missed_doses=missed_doses,
+        pending_doses=pending_doses,
+        adherence_percentage=adherence_percentage,
+        completed_doses=completed_doses,
+        message=message
+    )

@@ -160,3 +160,176 @@ export const updateDoseAction = async (
 
   return response.data;
 };
+// ==========================================
+// MILESTONE 3: MEDICATION STOCK MANAGEMENT
+// ==========================================
+
+// Configure initial stock for a medication
+export const configureMedicationStock = async (
+  medicationId,
+  stockData
+) => {
+  const response = await api.put(
+    `/medications/${medicationId}/stock`,
+    stockData
+  );
+
+  return response.data;
+};
+
+// Get current medication stock
+export const getMedicationStock = async (medicationId) => {
+  const response = await api.get(
+    `/medications/${medicationId}/stock`
+  );
+
+  return response.data;
+};
+
+// Add or remove medication stock
+export const adjustMedicationStock = async (
+  medicationId,
+  adjustmentData
+) => {
+  const response = await api.post(
+    `/medications/${medicationId}/stock/adjustments`,
+    adjustmentData
+  );
+
+  return response.data;
+};
+
+// Get medication stock transaction history
+export const getMedicationStockTransactions = async (
+  medicationId
+) => {
+  const response = await api.get(
+    `/medications/${medicationId}/stock/transactions`
+  );
+
+  return response.data;
+};
+
+// ==========================================
+// MILESTONE 3: MEDICINE OCR
+// ==========================================
+
+// Extract medicine information from an image or PDF
+export const extractMedicineInformation = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await api.post("/ocr/extract", formData, {
+    headers: {
+      "Content-Type": undefined,
+    },
+  });
+
+  return response.data;
+};
+
+// ==========================================
+// MILESTONE 3: LOW-STOCK NOTIFICATIONS
+// ==========================================
+
+// Configure low-stock alert threshold
+export const updateMedicationLowStockThreshold = async (
+  medicationId,
+  threshold
+) => {
+  const response = await api.put(
+    `/medications/${medicationId}/stock/threshold`,
+    {
+      low_stock_threshold: threshold,
+    }
+  );
+
+  return response.data;
+};
+
+// ==========================================
+// MILESTONE 3: REFILL PREDICTION
+// ==========================================
+
+// Get medication refill prediction
+export const getMedicationRefillPrediction = async (medicationId) => {
+  const response = await api.get(
+    `/medications/${medicationId}/refill-prediction`
+  );
+
+  return response.data;
+};
+
+// Get medication adherence analytics
+export const getMedicationAdherence = async (
+  period = "monthly",
+  targetDate = null
+) => {
+  const response = await api.get(
+    "/medications/analytics/adherence",
+    {
+      params: {
+        period,
+        ...(targetDate ? { target_date: targetDate } : {}),
+      },
+    }
+  );
+
+  return response.data;
+};
+
+// ==========================================
+// CAREGIVER: PATIENT MONITORING
+// ==========================================
+
+// Get assigned patient's medication schedules
+export const getAssignedPatientSchedules = async (patientId) => {
+  const response = await api.get(
+    `/medications/patient/${patientId}/schedules`
+  );
+  return response.data;
+};
+
+// Get assigned patient's dose history
+export const getAssignedPatientDoses = async (
+  patientId,
+  targetDate = null,
+  period = null
+) => {
+  const response = await api.get(
+    `/medications/patient/${patientId}/doses`,
+    {
+      params: {
+        ...(targetDate ? { target_date: targetDate } : {}),
+        ...(period ? { period } : {}),
+      },
+    }
+  );
+  return response.data;
+};
+
+// Get assigned patient's adherence analytics
+export const getAssignedPatientAdherence = async (
+  patientId,
+  period = "monthly",
+  targetDate = null
+) => {
+  const response = await api.get(
+    `/medications/patient/${patientId}/analytics/adherence`,
+    {
+      params: {
+        period,
+        ...(targetDate ? { target_date: targetDate } : {}),
+      },
+    }
+  );
+  return response.data;
+};
+
+// Get assigned patient's medication stock
+export const getAssignedPatientStock = async (patientId) => {
+  const response = await api.get(
+    `/medications/patient/${patientId}/stock`
+  );
+  return response.data;
+};

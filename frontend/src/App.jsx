@@ -13,7 +13,10 @@ import AssignedPatientDetails from "./pages/AssignedPatientDetails";
 import MedicationManagement from "./pages/MedicationManagement";
 import MedicationSchedule from "./pages/MedicationSchedule";
 import MedicationHistory from "./pages/MedicationHistory";
+import MedicationAdherence from "./pages/MedicationAdherence";
 import Notifications from "./pages/Notifications";
+import MyCaregivers from "./pages/MyCaregivers";
+import AnalyticsDashboard from "./pages/AnalyticsDashboard";
 
 function App() {
   return (
@@ -27,6 +30,7 @@ function App() {
 <Route element={<ProtectedRoute allowedRoles={["patient"]} />}>
   <Route path="/patient/dashboard" element={<PatientDashboard />} />
   <Route path="/patient/profile" element={<PatientProfile />} />
+  <Route path="/patient/caregivers" element={<MyCaregivers />} />
   <Route
     path="/patient/medications"
     element={<MedicationManagement />}
@@ -39,6 +43,16 @@ function App() {
   path="/patient/history"
   element={<MedicationHistory />}
   />
+
+  <Route
+  path="/patient/adherence"
+  element={<MedicationAdherence />}
+/>
+<Route
+  path="/patient/analytics"
+  element={<AnalyticsDashboard />}
+/>
+
   <Route
   path="/patient/notifications"
   element={<Notifications />}

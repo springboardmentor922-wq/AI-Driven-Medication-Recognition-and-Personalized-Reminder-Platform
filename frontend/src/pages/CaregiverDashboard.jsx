@@ -221,34 +221,6 @@ function CaregiverDashboard() {
           </div>
         )}
       </section>
-
-      {/* Future Features */}
-      <section className="caregiver-upcoming-section">
-        <div className="caregiver-section-heading">
-          <div>
-            <h3>Upcoming Features</h3>
-            <p>More healthcare management capabilities planned for PillSync.</p>
-          </div>
-        </div>
-
-        <div className="caregiver-upcoming-grid">
-          <div className="caregiver-upcoming-card">
-            <HeartPulse size={21} />
-            <div>
-              <strong>Medication Reminders</strong>
-              <span>Coming Soon</span>
-            </div>
-          </div>
-
-          <div className="caregiver-upcoming-card">
-            <RefreshCw size={21} />
-            <div>
-              <strong>Adherence Tracking</strong>
-              <span>Coming Soon</span>
-            </div>
-          </div>
-        </div>
-      </section>
     </DashboardLayout>
   );
 }

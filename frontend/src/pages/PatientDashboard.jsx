@@ -155,20 +155,23 @@ function PatientDashboard() {
       path: "/patient/profile",
       color: "blue",
     },
-    {
-      title: "My Caregivers",
-      description: "View your assigned caregivers.",
-      icon: Users,
-      color: "purple",
-      upcoming: true,
-    },
+
     {
       title: "Medication History",
       description: "Review your medication doses and adherence history.",
       icon: ClipboardList,
+      action: "View History",
+      path: "/patient/history",
       color: "blue",
-      upcoming: true,
-   },
+    },
+    {
+      title: "Adherence Analytics",
+      description: "Track your medication adherence with detailed reports and statistics.",
+      icon: ClipboardList,
+      action: "View Analytics",
+      path: "/patient/adherence",
+      color: "teal",
+    },
   ];
 
   // Listen for Firebase foreground messages.

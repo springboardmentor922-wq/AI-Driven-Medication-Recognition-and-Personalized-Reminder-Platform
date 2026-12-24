@@ -1,6 +1,7 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional
 from datetime import date, datetime, time
+from decimal import Decimal
 
 # User Registration
 class UserCreate(BaseModel):
@@ -122,6 +123,98 @@ class MedicationResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# ==========================================================
+# MILESTONE 3 - MEDICATION STOCK SCHEMAS
+# ==========================================================
+
+class MedicationStockUpdate(BaseModel):
+    stock_quantity: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    stock_unit: str = Field(min_length=1, max_length=30)
+    quantity_per_dose: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+
+    @field_validator("stock_unit")
+    @classmethod
+    def validate_stock_unit(cls, value):
+        value = value.strip()
+
+        if not value:
+            raise ValueError("Stock unit cannot be empty.")
+
+        return value
+
+
+class MedicationStockAdjustment(BaseModel):
+    action: str
+    quantity: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    note: Optional[str] = Field(default=None, max_length=255)
+
+    @field_validator("action")
+    @classmethod
+    def validate_action(cls, value):
+        value = value.strip().lower()
+
+        if value not in ("add", "remove"):
+            raise ValueError("Action must be 'add' or 'remove'.")
+
+        return value
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value):
+        if value is not None:
+            value = value.strip()
+            return value or None
+
+        return value
+
+
+class MedicationStockResponse(BaseModel):
+    medication_id: int
+    stock_quantity: Optional[Decimal] = None
+    stock_unit: Optional[str] = None
+    quantity_per_dose: Optional[Decimal] = None
+    low_stock_threshold: Optional[Decimal] = None
+
+    model_config = {"from_attributes": True}
+
+class CaregiverMedicationStockResponse(BaseModel):
+    medication_id: int
+    medicine_name: str
+    stock_quantity: Optional[Decimal] = None
+    stock_unit: Optional[str] = None
+    low_stock_threshold: Optional[Decimal] = None
+    is_low_stock: bool
+
+
+class MedicationLowStockThresholdUpdate(BaseModel):
+    low_stock_threshold: Decimal = Field(
+        ge=0,
+        max_digits=10,
+        decimal_places=2
+    )
+
+
+class MedicationLowStockThresholdResponse(BaseModel):
+    medication_id: int
+    low_stock_threshold: Optional[Decimal] = None
+    stock_quantity: Optional[Decimal] = None
+    stock_unit: Optional[str] = None
+
+class MedicationStockTransactionResponse(BaseModel):
+    id: int
+    medication_id: int
+    patient_id: int
+    dose_id: Optional[int] = None
+    transaction_type: str
+    quantity_change: Decimal
+    previous_quantity: Decimal
+    new_quantity: Decimal
+    note: Optional[str] = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 # Health Condition Creation
 class HealthConditionCreate(BaseModel):
     condition_name: str = Field(min_length=1, max_length=150)
@@ -193,6 +286,12 @@ class MedicationScheduleResponse(BaseModel):
 
     model_config = {"from_attributes": True}
 
+class CaregiverMedicationScheduleResponse(BaseModel):
+    medication_id: int
+    medicine_name: str
+    dosage: str
+    scheduled_time: time
+    is_active: bool
 
 # ==============================
 # MILESTONE 2: MEDICATION DOSES
@@ -391,3 +490,39 @@ class MedicationRecurrenceResponse(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+# ==========================================
+# MILESTONE 3 - REFILL PREDICTION
+# ==========================================
+
+class MedicationRefillPredictionResponse(BaseModel):
+    medication_id: int
+    medicine_name: str
+    current_stock: Decimal
+    stock_unit: str
+    average_daily_consumption: Optional[Decimal] = None
+    estimated_days_remaining: Optional[int] = None
+    predicted_depletion_date: Optional[date] = None
+    recommended_refill_date: Optional[date] = None
+    analysis_period_days: int = 30
+    prediction_status: str
+    message: str
+
+# ==========================================
+# MILESTONE 3: ADHERENCE ANALYTICS
+# ==========================================
+
+class MedicationAdherenceResponse(BaseModel):
+    patient_id: int
+    period: str
+    start_date: date
+    end_date: date
+
+    total_doses: int
+    taken_doses: int
+    missed_doses: int
+    pending_doses: int
+
+    adherence_percentage: float
+    completed_doses: int
+    message: str

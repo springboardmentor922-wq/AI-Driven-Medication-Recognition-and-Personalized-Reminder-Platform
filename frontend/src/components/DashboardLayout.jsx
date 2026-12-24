@@ -7,6 +7,8 @@ import {
   Pill,
   CalendarDays,
   ClipboardList,
+  ChartNoAxesCombined,
+  Users,
   Bell,
   Settings,
   Menu,
@@ -23,7 +25,10 @@ const navigation = {
     { label: "My Medications", path: "/patient/medications", icon: Pill, available: true },
     { label: "Medication Schedule", path: "/patient/schedule", icon: CalendarDays, available: true },
     { label: "Medication History", path: "/patient/history", icon: ClipboardList, available: true },
+    { label: "Adherence Analytics", path: "/patient/adherence", icon: ChartNoAxesCombined, available: true },
+    { label: "My Caregivers", path: "/patient/caregivers", icon: Users, available: true },
     { label: "Notifications & Integrations", path: "/patient/notifications", icon: Bell, available: true },
+    {label: "Analytics Dashboard", path: "/patient/analytics", icon: ChartNoAxesCombined, available: true},
   ],
   caregiver: [
     { label: "Dashboard", path: "/caregiver/dashboard", icon: LayoutDashboard, available: true },
@@ -114,31 +119,7 @@ export default function DashboardLayout({ title, subtitle, children }) {
           })}
         </nav>
 
-        {role === "patient" && (
-          <>
-            <div className="sidebar-section-label coming-label">
-              MILESTONE 2
-            </div>
 
-            <nav className="sidebar-nav">
-              {links.filter((item) => !item.available).map((item) => {
-                const Icon = item.icon;
-
-                return (
-                  <div
-                    className="nav-item nav-disabled"
-                    key={item.path}
-                    title="This page is under development"
-                  >
-                    <Icon size={19} />
-                    <span>{item.label}</span>
-                    <span className="coming-soon-tag">Soon</span>
-                  </div>
-                );
-              })}
-            </nav>
-          </>
-        )}
 
         <div className="sidebar-bottom">
           <div className="sidebar-help">
@@ -146,10 +127,7 @@ export default function DashboardLayout({ title, subtitle, children }) {
               <Settings size={18} />
             </div>
 
-            <div>
-              <strong>Need assistance?</strong>
-              <span>Contact your administrator</span>
-            </div>
+
           </div>
 
           <button className="sidebar-logout" onClick={handleLogout}>

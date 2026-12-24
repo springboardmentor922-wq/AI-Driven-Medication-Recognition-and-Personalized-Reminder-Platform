@@ -6,7 +6,6 @@ import {
   CircleAlert,
   Smartphone,
   Mail,
-  CalendarDays,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -394,7 +393,6 @@ export default function Notifications() {
             prevent visible alerts even when a device token is active.
           </p>
         </section>
-
         <section className="notifications-section">
           <div className="notifications-section-heading">
             <div className="notifications-heading-icon">
@@ -404,45 +402,20 @@ export default function Notifications() {
             <div>
               <h2>Gmail Integration</h2>
               <p>
-                Receive medication reminders through email.
+                Receive medication alerts at your registered email address.
               </p>
             </div>
 
-            <span className="notifications-status pending">
-              Planned
+            <span className="notifications-status active">
+              Implemented
             </span>
           </div>
 
           <div className="notifications-integration-content">
             <p>
-              Gmail account authorization and automated medication
-              reminder emails are planned for a future integration.
-            </p>
-          </div>
-        </section>
-
-        <section className="notifications-section">
-          <div className="notifications-section-heading">
-            <div className="notifications-heading-icon">
-              <CalendarDays size={22} />
-            </div>
-
-            <div>
-              <h2>Google Calendar</h2>
-              <p>
-                Synchronize medication schedules with your calendar.
-              </p>
-            </div>
-
-            <span className="notifications-status pending">
-              Planned
-            </span>
-          </div>
-
-          <div className="notifications-integration-content">
-            <p>
-              Google account authorization, calendar event creation,
-              and schedule synchronization are planned features.
+              PillSync automatically sends email notifications for scheduled
+              medication reminders, snoozed reminders, and missed-dose alerts.
+              Notifications are sent to the patient's registered email address.
             </p>
           </div>
         </section>
