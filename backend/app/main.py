@@ -1,7 +1,6 @@
 from datetime import date, datetime, timezone, timedelta
 from typing import Optional
 import httpx
-
 from pydantic import BaseModel
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,14 +16,11 @@ import spacy
 from PIL import Image, ImageOps, ImageEnhance
 from fastapi import UploadFile, File
 import pytesseract
-from dotenv import load_dotenv
 
-load_dotenv()
 pytesseract.pytesseract.tesseract_cmd = os.getenv(
     "TESSERACT_CMD",
     "tesseract"
 )
-
 
 NEW_MED_COLUMNS = {
     "durationDays": (Column(Integer, nullable=True), "INTEGER"),
@@ -1025,22 +1021,39 @@ FORM_WORDS = [
 STRENGTH = r"\b\d+(?:\.\d+)?\s*(?:mg|mcg|gm|g|ml|iu|%)(?!\w)(?:\s*/\s*\d*\s*ml)?"
 
 
+PREFIX = r"^(?:tablets?|tabs?|tb|capsules?|caps?|syrup|syp|syr|susp|suspension|injection|inj|ointment|oint|cream|gel|lotion|drops?|inhaler|t(?=[.\s]))(?![a-z])[.:\-]?\s*"
+# the name ends where strength, dose, timing or food advice begins
+NAME_END = (r"\s*(?:[(\[|,;:]|\s-\s|\b\d+(?:\.\d+)?\s*(?:mg|mcg|gm|g|ml|iu|%)(?!\w)|\b[01½]\s*-\s*[01½]|"
+            r"\b\d+\s*(?:tabs?|caps?|drops?|puffs?|tsp)\b|\b(?:od|bd|bid|tds|tid|qid|hs|sos|stat|once|twice|thrice|daily|"
+            r"after|before|with|for|at night|morning|night|x\s*\d)\b|\s\d+(?:\.\d+)?(?=\s|$))")
+NOT_MEDICINE = r"\b(?:dr|doctor|patient|name|age|sex|date|hospital|clinic|phone|mob|address|diagnosis|bp|weight|wt|reg|signature|review|advice)\b"
+
+
+def clean_medicine_name(line):
+    name = re.sub(PREFIX, "", line, flags=re.I)
+    name = re.split(NAME_END, name, maxsplit=1, flags=re.I)[0]
+    name = re.sub(r"\b(?:tablets?|tabs?|capsules?|caps?|syrup|ointment|cream|gel|drops|injection)\b.*$", "", name, flags=re.I)
+    return name.strip(" .-*_/")
+
+
 def extract_medicine_details(lines):
-    """Works on any layout: a medicine line has a form word (Tab, Syp...) or a strength."""
     found, current = [], None
     for line in lines:
         text_ = re.sub(r"\s+", " ", line).strip()
-        body = re.sub(r"^\W*(?:\d{1,2}\s*[.)]|rx\b:?)?\s*", "", text_, flags=re.I)
-        form = next((f for f, p in FORM_WORDS if re.match(rf"(?:{p})(?![a-z])", body, re.I)), None)
+        body = re.sub(r"^[\W_]*(?:\d{1,2}\s*[.)\]]\s*|rx\b\s*[:.]?\s*)?", "", text_, flags=re.I)
+        form = next((f for f, p in FORM_WORDS if re.search(rf"(?<![a-z])(?:{p})(?![a-z])", body, re.I)), None)
+        starts = re.match(PREFIX, body, re.I)
         strength = re.search(STRENGTH, body, re.I)
-        dose_line = re.match(r"(?:take|apply|[\d½]\s*-|\d+\s*(?:ml|drops?|tab))", body, re.I)
-        if (form or strength) and not dose_line:
-            name = re.split(r"\s+(?:[01½]\s*-\s*[01½]|od\b|bd\b|bid\b|tds\b|tid\b|hs\b|sos\b|once|twice|thrice|x\s*\d|for\s+\d)", body, flags=re.I)[0]
-            name = re.sub(r"^(?:tab|tabs|tablet|cap|capsule|syp|syr|syrup|inj|oint|t\.)(?![a-z])\.?\s*", "", name, flags=re.I)
-            current = {"medicine_name": name.strip(" -:,"), "strength": strength.group(0) if strength else "",
+        dose_line = re.match(r"(?:take|apply|after|before|[\d½]\s*-|\d+\s*(?:ml|drops?|tabs?)\b)", body, re.I)
+        name = clean_medicine_name(body)
+        header = not starts and re.search(NOT_MEDICINE, body, re.I)
+        if (starts or strength or form) and not dose_line and not header and re.search(r"[a-z]{3}", name, re.I):
+            number = re.search(re.escape(clean_medicine_name(body)) + r"\s*\(?(\d+(?:\.\d+)?)(?![\d-])", body, re.I)  # "Dolo 650"
+            current = {"medicine_name": name.title() if name.isupper() else name,
+                       "strength": strength.group(0) if strength else (number[1] if number else ""),
                        "form": form or "Tablet", "raw": [body], "requires_review": True}
             found.append(current)
-        elif current and len(current["raw"]) < 3:
+        elif current and len(current["raw"]) < 3 and not header:
             current["raw"].append(text_)
 
     for med in found:
