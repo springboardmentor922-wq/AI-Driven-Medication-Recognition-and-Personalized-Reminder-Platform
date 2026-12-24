@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://pill-sync-hazel.vercel.app/">Live Application</a> •
   <a href="https://github.com/Shivamstar394/PillSync">Source Code</a> •
-  <a href="[#demo-video](https://youtu.be/mEjiP3DoAlo)">Demo Video</a>
+  <a href="https://youtu.be/mEjiP3DoAlo">Demo Video</a>
 </p>
 
 ---
