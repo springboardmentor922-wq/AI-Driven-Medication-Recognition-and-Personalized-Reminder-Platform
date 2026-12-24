@@ -193,20 +193,48 @@ class GoogleSignInView(APIView):
                 )
 
             # Authenticate an existing PillSync account only.
-            user = User.objects.filter(
-                email__iexact=email
-            ).first()
+            
+            # Find an existing PillSync account using the verified Google email.
+            user = User.objects.filter(email__iexact=email).first()
 
+            # Automatically create a patient account for a new Google user.
             if not user:
-                return Response(
-                    {
-                        "detail": (
-                            "No PillSync account exists with this Google email. "
-                            "Please register first."
-                        )
-                    },
-                    status=status.HTTP_404_NOT_FOUND
+                google_name = (
+                    google_user.get("name")
+                    or " ".join(filter(None, [
+                        google_user.get("given_name"),
+                        google_user.get("family_name"),
+                    ]))
+                    or email.split("@")[0]
+                ).strip()
+
+                # Generate a random password; Google will be the login method.
+                generated_password = secrets.token_urlsafe(32)
+
+                serializer = RegisterSerializer(
+                    data={
+                        "name": google_name,
+                        "email": email,
+                        "password": generated_password,
+                        "role": "patient",
+                    }
                 )
+
+                if not serializer.is_valid():
+                    return Response(
+                        {
+                            "detail": "Google account registration could not be completed.",
+                            "errors": serializer.errors,
+                        },
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                user = serializer.save()
+
+                # Prevent login using the randomly generated password.
+                user.set_unusable_password()
+                user.save(update_fields=["password"])
+
 
             if not user.is_active:
                 return Response(

@@ -110,119 +110,117 @@ class RegisterSerializer(serializers.Serializer):
 
         return value
     
-def validate(self, attrs):
-    role = attrs.get("role")
-    code = attrs.get("admin_invitation_code", "").strip()
 
-    if role == "admin" and not code:
-        raise serializers.ValidationError({
-            "admin_invitation_code": (
-                "An Admin activation code is required."
-            )
-        })
+    def validate(self, attrs):
+        role = attrs.get("role")
+        code = attrs.get("admin_invitation_code", "").strip()
 
-    if role != "admin" and code:
-        raise serializers.ValidationError({
-            "admin_invitation_code": (
-                "Activation codes are only accepted for Admin registration."
-            )
-        })
-
-    return attrs
-
-    
-@transaction.atomic
-def create(self, validated_data):
-
-    name = validated_data.pop("name").strip()
-    email = validated_data.pop("email").lower()
-    password = validated_data.pop("password")
-    role_name = validated_data.pop("role")
-
-    phone_number = validated_data.pop("phone_number", "")
-    invitation_code = validated_data.pop(
-        "admin_invitation_code", ""
-    ).strip()
-
-    invitation = None
-
-    if role_name == "admin":
-        code_hash = AdminInvitation.hash_code(invitation_code)
-
-        invitation = (
-            AdminInvitation.objects
-            .select_for_update()
-            .filter(
-                code_hash=code_hash,
-                email__iexact=email,
-                used_at__isnull=True,
-                expires_at__gt=timezone.now()
-            )
-            .first()
-        )
-
-        if not invitation:
+        if role == "admin" and not code:
             raise serializers.ValidationError({
                 "admin_invitation_code": (
-                    "Invalid, expired, already used, or "
-                    "email-mismatched Admin activation code."
+                    "An Admin activation code is required."
                 )
             })
 
-    # Create a unique username from the email.
-    base_username = email.split("@")[0]
-    username = base_username[:150]
-    counter = 1
+        if role != "admin" and code:
+            raise serializers.ValidationError({
+                "admin_invitation_code": (
+                    "Activation codes are only accepted for Admin registration."
+                )
+            })
 
-    while User.objects.filter(username=username).exists():
-        suffix = f"_{counter}"
-        username = base_username[:150 - len(suffix)] + suffix
-        counter += 1
+        return attrs
 
-    name_parts = name.split(maxsplit=1)
-    first_name = name_parts[0]
-    last_name = name_parts[1] if len(name_parts) > 1 else ""
+    @transaction.atomic
+    def create(self, validated_data):
+        name = validated_data.pop("name").strip()
+        email = validated_data.pop("email").lower()
+        password = validated_data.pop("password")
+        role_name = validated_data.pop("role")
 
-    user = User.objects.create_user(
-        username=username,
-        email=email,
-        password=password,
-        first_name=first_name,
-        last_name=last_name
-    )
+        phone_number = validated_data.pop("phone_number", "")
+        invitation_code = validated_data.pop(
+            "admin_invitation_code", ""
+        ).strip()
 
-    role = Role.objects.get(name=role_name)
+        invitation = None
 
-    UserProfile.objects.create(
-        user=user,
-        role=role,
-        phone_number=phone_number
-    )
+        if role_name == "admin":
+            code_hash = AdminInvitation.hash_code(invitation_code)
 
-    if role_name == "patient":
-        PatientProfile.objects.create(
-            user=user,
-            date_of_birth=validated_data.get("date_of_birth"),
-            address=validated_data.get("address", ""),
-            emergency_contact=validated_data.get(
-                "emergency_contact", ""
+            invitation = (
+                AdminInvitation.objects
+                .select_for_update()
+                .filter(
+                    code_hash=code_hash,
+                    email__iexact=email,
+                    used_at__isnull=True,
+                    expires_at__gt=timezone.now()
+                )
+                .first()
             )
+
+            if not invitation:
+                raise serializers.ValidationError({
+                    "admin_invitation_code": (
+                        "Invalid, expired, already used, or "
+                        "email-mismatched Admin activation code."
+                    )
+                })
+
+        # Create a unique username from the email.
+        base_username = email.split("@")[0]
+        username = base_username[:150]
+        counter = 1
+
+        while User.objects.filter(username=username).exists():
+            suffix = f"_{counter}"
+            username = base_username[:150 - len(suffix)] + suffix
+            counter += 1
+
+        name_parts = name.split(maxsplit=1)
+        first_name = name_parts[0]
+        last_name = name_parts[1] if len(name_parts) > 1 else ""
+
+        user = User.objects.create_user(
+            username=username,
+            email=email,
+            password=password,
+            first_name=first_name,
+            last_name=last_name
         )
 
-    elif role_name == "caregiver":
-        CaregiverProfile.objects.create(
+        role = Role.objects.get(name=role_name)
+
+        UserProfile.objects.create(
             user=user,
-            relationship=validated_data.get("relationship", ""),
-            address=validated_data.get("address", "")
+            role=role,
+            phone_number=phone_number
         )
 
-    # Admin accounts do not need a PatientProfile or CaregiverProfile.
-    if invitation:
-        invitation.used_at = timezone.now()
-        invitation.save(update_fields=["used_at"])
+        if role_name == "patient":
+            PatientProfile.objects.create(
+                user=user,
+                date_of_birth=validated_data.get("date_of_birth"),
+                address=validated_data.get("address", ""),
+                emergency_contact=validated_data.get(
+                    "emergency_contact", ""
+                )
+            )
 
-    return user
+        elif role_name == "caregiver":
+            CaregiverProfile.objects.create(
+                user=user,
+                relationship=validated_data.get("relationship", ""),
+                address=validated_data.get("address", "")
+            )
 
+        # Admin accounts do not need a PatientProfile or CaregiverProfile.
+        if invitation:
+            invitation.used_at = timezone.now()
+            invitation.save(update_fields=["used_at"])
+
+        return user
 
     def to_representation(self, instance):
         profile = instance.user_profile
@@ -236,6 +234,7 @@ def create(self, validated_data):
                 "role": profile.role.name,
             }
         }
+
 
 
 # =====================================================
