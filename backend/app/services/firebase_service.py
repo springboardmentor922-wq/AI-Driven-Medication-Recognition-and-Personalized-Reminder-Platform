@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import firebase_admin
@@ -16,28 +17,45 @@ def get_firebase_app():
     if not settings.FIREBASE_ENABLED:
         raise RuntimeError("Firebase notification delivery is disabled.")
 
+    service_account_json = settings.FIREBASE_SERVICE_ACCOUNT_JSON
     service_account_path = settings.FIREBASE_SERVICE_ACCOUNT_PATH
-
-    if not service_account_path:
-        raise RuntimeError(
-            "FIREBASE_SERVICE_ACCOUNT_PATH is not configured."
-        )
-
-    path = Path(service_account_path).expanduser()
-
-    if not path.is_absolute():
-        backend_root = Path(__file__).resolve().parents[2]
-        path = backend_root / path
-
-    if not path.is_file():
-        raise RuntimeError(
-            "Configured Firebase service-account file was not found."
-        )
 
     try:
         return firebase_admin.get_app()
     except ValueError:
-        credential = credentials.Certificate(str(path))
+        if service_account_json:
+            try:
+                service_account_info = json.loads(service_account_json)
+            except json.JSONDecodeError:
+                raise RuntimeError(
+                    "Firebase service-account JSON is invalid."
+                ) from None
+
+            if not isinstance(service_account_info, dict):
+                raise RuntimeError(
+                    "Firebase service-account JSON must be an object."
+                )
+
+            credential = credentials.Certificate(service_account_info)
+
+        elif service_account_path:
+            path = Path(service_account_path).expanduser()
+
+            if not path.is_absolute():
+                backend_root = Path(__file__).resolve().parents[2]
+                path = backend_root / path
+
+            if not path.is_file():
+                raise RuntimeError(
+                    "Configured Firebase service-account file was not found."
+                )
+
+            credential = credentials.Certificate(str(path))
+
+        else:
+            raise RuntimeError(
+                "Firebase service-account JSON or file path is not configured."
+            )
 
         options = {}
         if settings.FIREBASE_PROJECT_ID:

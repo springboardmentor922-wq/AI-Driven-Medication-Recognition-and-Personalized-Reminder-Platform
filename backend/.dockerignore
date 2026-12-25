@@ -14,3 +14,22 @@ PillSync_*/
 *.sqlite*
 *.dump
 tests/
+
+# PillSync Vercel deployment security exclusions
+credentials/
+**/credentials/
+*service-account*.json
+**/*service-account*.json
+*BeforeDiagnostics*
+**/*BeforeDiagnostics*
+*.bak*
+**/*.bak*
+*.backup*
+**/*.backup*
+*Backup*.py
+**/*Backup*.py
+.dockerignore.Before*
+
+# Exclude lowercase refill backup directories from Docker context
+_refill_step1_backup_*/
+**/_refill_step1_backup_*/

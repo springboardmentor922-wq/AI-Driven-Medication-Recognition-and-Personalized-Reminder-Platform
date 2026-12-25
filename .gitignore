@@ -71,3 +71,5 @@ PillSync_Deployment_Backup_*/
 
 # Local Windows-only reminder worker launcher
 /backend/scripts/run_reminder_worker_hidden.vbs
+.vercel
+.env*

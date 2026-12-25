@@ -22,6 +22,7 @@ from app.api.care_chat import router as care_chat_router
 from app.api.medication_refills import router as medication_refills_router
 from app.api.admin import router as admin_router
 from app.api.admin_monitoring import router as admin_monitoring_router
+from app.api.internal_worker import router as internal_worker_router
 from app.api.support import router as support_router
 
 
@@ -56,6 +57,7 @@ app.include_router(care_chat_router)
 app.include_router(medication_refills_router)
 app.include_router(admin_router)
 app.include_router(admin_monitoring_router)
+app.include_router(internal_worker_router)
 app.include_router(support_router)
 
 

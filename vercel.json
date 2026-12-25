@@ -1,0 +1,69 @@
+{
+    "$schema":  "https://openapi.vercel.sh/vercel.json",
+    "services":  {
+                     "frontend":  {
+                                      "root":  "frontend/",
+                                      "rewrites":  [
+                                                       {
+                                                           "destination":  "/index.html",
+                                                           "source":  "/(.*)"
+                                                       }
+                                                   ]
+                                  },
+                     "backend":  {
+                                     "root":  "backend/",
+                                     "runtime":  "container",
+                                     "entrypoint":  "Dockerfile"
+                                 }
+                 },
+    "rewrites":  [
+                     {
+                         "source":  "/api/(.*)",
+                         "destination":  {
+                                             "service":  "backend"
+                                         }
+                     },
+                     {
+                         "source":  "/ws/(.*)",
+                         "destination":  {
+                                             "service":  "backend"
+                                         }
+                     },
+                     {
+                         "source":  "/docs",
+                         "destination":  {
+                                             "service":  "backend"
+                                         }
+                     },
+                     {
+                         "source":  "/docs/(.*)",
+                         "destination":  {
+                                             "service":  "backend"
+                                         }
+                     },
+                     {
+                         "source":  "/redoc",
+                         "destination":  {
+                                             "service":  "backend"
+                                         }
+                     },
+                     {
+                         "source":  "/redoc/(.*)",
+                         "destination":  {
+                                             "service":  "backend"
+                                         }
+                     },
+                     {
+                         "source":  "/openapi.json",
+                         "destination":  {
+                                             "service":  "backend"
+                                         }
+                     },
+                     {
+                         "source":  "/(.*)",
+                         "destination":  {
+                                             "service":  "frontend"
+                                         }
+                     }
+                 ]
+}

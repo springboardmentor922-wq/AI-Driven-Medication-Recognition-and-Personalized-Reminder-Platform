@@ -1,0 +1,78 @@
+# All environment files and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Vercel local configuration
+.vercel/
+**/.vercel/
+
+# Credentials
+credentials/
+**/credentials/
+*service-account*.json
+**/*service-account*.json
+
+# Dependencies and generated files
+node_modules/
+**/node_modules/
+venv/
+**/venv/
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+**/.pytest_cache/
+dist/
+**/dist/
+build/
+**/build/
+coverage/
+**/coverage/
+
+# PillSync backups and audit artifacts at every level
+PillSync_*
+**/PillSync_*
+*_Backup_*
+**/*_Backup_*
+*_Backups*
+**/*_Backups*
+*BeforeDiagnostics*
+**/*BeforeDiagnostics*
+*.bak*
+**/*.bak*
+*.backup*
+**/*.backup*
+*.Before*
+**/*.Before*
+
+# Backend inspection reports and archives
+backend/*.txt
+backend/*.zip
+backend/*.xml
+backend/_refill_step1_backup_*
+backend/**/_refill_step1_backup_*
+
+# Accidental root-level terminal output files
+/ProjectsPillSync_OCR_Backups*
+/t *Frontend production build PASSED*
+
+# Root-only dependency stubs
+/package.json
+/package-lock.json
+
+# Local-only files
+*.log
+*.tmp
+*.db
+*.sqlite*
+*.dump
+# Failed patch and recovery artifacts
+*_failed_patch_*
+**/*_failed_patch_*
+!backend/requirements.txt
+
+# Local deployment configuration backups
+vercel_before_*.json

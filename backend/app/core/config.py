@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     DB_NAME: str = "pillsync_db"
 
     JWT_SECRET_KEY: str
+    REMINDER_WORKER_SECRET: str | None = None
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
@@ -20,6 +21,7 @@ class Settings(BaseSettings):
 
     FIREBASE_ENABLED: bool = False
     FIREBASE_SERVICE_ACCOUNT_PATH: str | None = None
+    FIREBASE_SERVICE_ACCOUNT_JSON: str | None = None
     FIREBASE_PROJECT_ID: str | None = None
 
     GOOGLE_CLIENT_ID: str | None = None
