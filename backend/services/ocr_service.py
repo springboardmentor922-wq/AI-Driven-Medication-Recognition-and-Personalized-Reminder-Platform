@@ -1,6 +1,7 @@
-
 import io
+import os
 import re
+import shutil
 
 import pymupdf
 import pytesseract
@@ -13,10 +14,22 @@ from PIL import (
 )
 
 
-# Windows Tesseract installation path
-pytesseract.pytesseract.tesseract_cmd = (
-    r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-)
+# Detect Tesseract on Windows or Linux.
+TESSERACT_CMD = os.getenv("TESSERACT_CMD") or shutil.which("tesseract")
+
+if not TESSERACT_CMD and os.name == "nt":
+    windows_tesseract = (
+        r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    )
+    if os.path.isfile(windows_tesseract):
+        TESSERACT_CMD = windows_tesseract
+
+if TESSERACT_CMD:
+    pytesseract.pytesseract.tesseract_cmd = TESSERACT_CMD
+elif os.name == "nt":
+    pytesseract.pytesseract.tesseract_cmd = (
+        r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    )
 
 OCR_LANGUAGE = "eng"
 
@@ -151,16 +164,12 @@ def extract_pdf_text(pdf_bytes: bytes) -> dict:
                     f"PDF cannot contain more than {MAX_PDF_PAGES} pages."
                 )
 
-            # Store page count before the document is closed.
             page_count = document.page_count
 
             for page_number, page in enumerate(document):
 
-                # First try direct extraction for digital PDFs.
                 page_text = page.get_text("text").strip()
 
-                # If little or no selectable text exists,
-                # render the page and use Tesseract.
                 if len(page_text) < 20:
 
                     pixmap = page.get_pixmap(
@@ -195,7 +204,6 @@ def extract_pdf_text(pdf_bytes: bytes) -> dict:
                         f"Page {page_number + 1}\n{page_text}"
                     )
 
-        # The document is now closed, but page_count is safely stored.
         combined_text = "\n\n".join(extracted_pages)
 
         return create_ocr_result(
