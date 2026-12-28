@@ -1,0 +1,260 @@
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+
+:root {
+  font-family: 'DM Sans', sans-serif;
+  color: #183238;
+  background: #f4f8f8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  font-weight: 400;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background: #f4f8f8;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  max-width: 100%;
+}
+
+button {
+  cursor: pointer;
+}
+
+img {
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+#root {
+  min-height: 100vh;
+  width: 100%;
+}
+
+/* Responsive tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+/* Responsive charts */
+.recharts-responsive-container {
+  min-width: 0;
+}
+
+/* Tablet */
+@media (max-width: 900px) {
+  h1 {
+    font-size: clamp(22px, 4vw, 28px);
+  }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  body {
+    min-width: 320px;
+  }
+
+  button {
+    min-height: 38px;
+  }
+
+  input,
+  select,
+  textarea {
+    min-width: 0;
+  }
+}
+
+/* ==================================
+   PILLSYNC GLOBAL THEME VARIABLES
+================================== */
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --app-bg: #f4f8f7;
+  --surface: #ffffff;
+  --surface-secondary: #e4f4ef;
+  --text-primary: #183238;
+  --text-secondary: #718581;
+  --border-color: #e0ece8;
+  --accent-color: #168f84;
+  --accent-hover: #11776f;
+  --accent-soft: #e4f4ef;
+  --input-bg: #ffffff;
+  --shadow-color: rgba(24, 50, 56, 0.06);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --app-bg: #142624;
+  --surface: #203633;
+  --surface-secondary: #29443f;
+  --text-primary: #edf8f4;
+  --text-secondary: #b0c8bf;
+  --border-color: #36534c;
+  --accent-color: #45b9a5;
+  --accent-hover: #62cbb5;
+  --accent-soft: #294a43;
+  --input-bg: #203633;
+  --shadow-color: rgba(0, 0, 0, 0.18);
+}
+
+/* GLOBAL APPLICATION BACKGROUND */
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  background: var(--app-bg);
+  color: var(--text-primary);
+  transition: background 0.25s ease, color 0.25s ease;
+}
+
+/* DASHBOARD LAYOUT */
+
+.dashboard-layout,
+.dashboard-main {
+  background: var(--app-bg);
+  color: var(--text-primary);
+}
+
+/* HEADERS AND SIDEBAR */
+
+.dashboard-header,
+.sidebar {
+  color: var(--text-primary);
+}
+
+.dashboard-header h1,
+.dashboard-header p {
+  color: var(--text-primary);
+}
+
+/* COMMON CARDS AND PANELS */
+
+.settings-card,
+.caregiver-panel,
+.caregiver-stat-card,
+.caregiver-patient-card,
+.caregiver-dose-card,
+.caregiver-list-item,
+.dose-card,
+.analytics-card,
+.dashboard-card {
+  background: var(--surface);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+  box-shadow: 0 5px 20px var(--shadow-color);
+}
+
+/* COMMON TEXT */
+
+.settings-page h1,
+.settings-page h2,
+.caregiver-page h1,
+.caregiver-page h2,
+.caregiver-page h3,
+.caregiver-page h4 {
+  color: var(--text-primary);
+}
+
+.settings-page p,
+.caregiver-page p {
+  color: var(--text-secondary);
+}
+
+/* INPUTS */
+
+input:not([type="checkbox"]),
+select,
+textarea {
+  background: var(--input-bg);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-secondary);
+}
+
+/* TABLES */
+
+table th {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+table td {
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+/* SETTINGS */
+
+.settings-page {
+  background: var(--app-bg);
+  color: var(--text-primary);
+}
+
+.settings-card {
+  background: var(--surface);
+  border-color: var(--border-color);
+}
+
+.settings-title h2 {
+  color: var(--text-primary);
+}
+
+.settings-note {
+  color: var(--text-secondary);
+}
+
+/* BUTTONS */
+
+.settings-save-btn {
+  background: var(--accent-color);
+  color: #ffffff;
+}
+
+.settings-save-btn:hover {
+  background: var(--accent-hover);
+}
+
+/* ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

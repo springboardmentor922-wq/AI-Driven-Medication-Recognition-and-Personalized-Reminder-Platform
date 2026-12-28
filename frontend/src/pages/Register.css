@@ -1,0 +1,122 @@
+
+.register-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #f0f7f6;
+  padding: 25px;
+  font-family: Arial, sans-serif;
+}
+
+.register-card {
+  width: 100%;
+  max-width: 460px;
+  background: white;
+  padding: 38px;
+  border-radius: 18px;
+  box-shadow: 0 8px 35px rgba(24, 50, 56, 0.1);
+}
+
+.register-logo {
+  width: 62px;
+  height: 62px;
+  background: #d9f1ec;
+  color: #168b79;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 15px;
+  margin: 0 auto 15px;
+}
+
+.register-card h1 {
+  text-align: center;
+  color: #183238;
+  margin-bottom: 8px;
+}
+
+.register-subtitle {
+  text-align: center;
+  color: #718184;
+  margin-bottom: 25px;
+}
+
+.register-card label {
+  display: block;
+  margin: 16px 0 8px;
+  color: #294449;
+  font-weight: 600;
+}
+
+.register-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #dce7e5;
+  padding: 12px;
+  border-radius: 9px;
+  color: #168b79;
+}
+
+.register-input:focus-within {
+  border-color: #168b79;
+}
+
+.register-input input {
+  width: 100%;
+  border: none;
+  outline: none;
+  font-size: 14px;
+}
+
+.register-card select {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #dce7e5;
+  border-radius: 9px;
+  background: white;
+  outline: none;
+}
+
+.register-card button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 24px;
+  background: #168b79;
+  color: white;
+  border: none;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.register-card button:hover {
+  background: #117363;
+}
+
+.register-card button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.register-error {
+  padding: 12px;
+  background: #fff0f0;
+  color: #c0392b;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.register-footer {
+  text-align: center;
+  margin-top: 22px;
+  color: #718184;
+}
+
+.register-footer a {
+  color: #168b79;
+  font-weight: 600;
+  text-decoration: none;
+}

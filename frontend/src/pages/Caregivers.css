@@ -1,0 +1,203 @@
+
+.caregivers-page {
+  min-height: 100vh;
+  padding: 32px;
+  background: #f4f8f8;
+}
+
+.caregivers-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 28px;
+  color: #183238;
+}
+
+.caregivers-header h1 {
+  font-size: 28px;
+  margin: 0 0 8px;
+  font-weight: 800;
+}
+
+.caregivers-header p {
+  color: #718589;
+  margin: 0;
+}
+
+.caregiver-card {
+  background: white;
+  padding: 25px;
+  border-radius: 16px;
+  margin-bottom: 24px;
+  box-shadow: 0 4px 18px rgba(24, 50, 56, 0.05);
+}
+
+.caregiver-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #183238;
+  font-size: 19px;
+  margin: 0 0 20px;
+}
+
+.caregiver-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 15px;
+}
+
+.caregiver-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  color: #40575b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.caregiver-form input {
+  padding: 12px;
+  border: 1px solid #dce7e7;
+  border-radius: 9px;
+  outline: none;
+}
+
+.caregiver-form input:focus {
+  border-color: #249c91;
+}
+
+.caregiver-form button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  padding: 12px 20px;
+  border-radius: 9px;
+  background: #168f84;
+  color: white;
+  font-weight: 700;
+}
+
+.caregiver-error,
+.caregiver-success {
+  padding: 12px 15px;
+  border-radius: 9px;
+  margin-bottom: 18px;
+}
+
+.caregiver-error {
+  color: #c0392b;
+  background: #fff0ee;
+}
+
+.caregiver-success {
+  color: #147a52;
+  background: #eaf8f0;
+}
+
+.caregiver-item {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 16px 8px;
+  border-bottom: 1px solid #edf1f1;
+}
+
+.caregiver-item:last-child {
+  border-bottom: none;
+}
+
+.caregiver-avatar {
+  width: 45px;
+  height: 45px;
+  border-radius: 12px;
+  background: #eaf5f3;
+  color: #168f84;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.caregiver-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.caregiver-info strong {
+  color: #183238;
+}
+
+.caregiver-info p {
+  color: #718589;
+  font-size: 13px;
+  margin: 5px 0;
+}
+
+.caregiver-info span {
+  color: #168f84;
+  font-size: 12px;
+}
+
+.caregiver-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.caregiver-actions button,
+.remove-button,
+.refresh-button {
+  border: none;
+  padding: 9px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.accept-button {
+  color: #147a52;
+  background: #eaf8f0;
+}
+
+.reject-button,
+.remove-button {
+  color: #c0392b;
+  background: #fff0ee;
+}
+
+.refresh-button {
+  color: #168f84;
+  background: #eaf5f3;
+}
+
+.caregiver-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.caregiver-section-header h2 {
+  margin-bottom: 15px;
+}
+
+.caregiver-empty {
+  color: #718589;
+  padding: 12px 0;
+}
+
+@media (max-width: 600px) {
+  .caregivers-page {
+    padding: 16px;
+  }
+
+  .caregiver-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .caregiver-item {
+    flex-wrap: wrap;
+  }
+}

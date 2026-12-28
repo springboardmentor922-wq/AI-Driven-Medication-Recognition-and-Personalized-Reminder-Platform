@@ -1,0 +1,231 @@
+
+.refill-page {
+  padding: 28px;
+  color: #183238;
+}
+
+.refill-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 28px;
+}
+
+.refill-header h1 {
+  margin: 0 0 8px;
+  font-size: 27px;
+}
+
+.refill-header p {
+  margin: 0;
+  color: #718184;
+}
+
+.refill-refresh-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #183238;
+  color: white;
+  border: none;
+  padding: 12px 17px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.refill-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.refill-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 30px;
+}
+
+.refill-summary-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px;
+  background: white;
+  border: 1px solid #e7eeee;
+  border-radius: 13px;
+}
+
+.refill-summary-card > svg {
+  color: #26877f;
+}
+
+.refill-summary-card span,
+.refill-details span,
+.refill-date span {
+  display: block;
+  font-size: 13px;
+  color: #788789;
+}
+
+.refill-summary-card h2 {
+  margin: 6px 0 0;
+  font-size: 25px;
+}
+
+.refill-section h2 {
+  font-size: 20px;
+  margin-bottom: 18px;
+}
+
+.refill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.refill-card {
+  background: white;
+  border: 1px solid #e5eded;
+  border-radius: 13px;
+  padding: 21px;
+}
+
+.refill-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 17px;
+}
+
+.refill-medicine-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #eaf5f3;
+  color: #26877f;
+}
+
+.refill-badge {
+  padding: 6px 11px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.refill-badge.low {
+  background: #fff0e9;
+  color: #c15b32;
+}
+
+.refill-badge.available {
+  background: #e8f6ee;
+  color: #25814e;
+}
+
+.refill-card h3 {
+  font-size: 18px;
+  margin: 0 0 20px;
+}
+
+.refill-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #edf0f0;
+}
+
+.refill-details strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+.refill-date {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  color: #26877f;
+}
+
+.refill-date strong {
+  display: block;
+  margin-top: 5px;
+  color: #183238;
+}
+
+.refill-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #788789;
+  font-size: 13px;
+  margin-bottom: 0;
+}
+
+.refill-empty {
+  text-align: center;
+  padding: 45px 20px;
+  background: white;
+  border: 1px solid #e5eded;
+  border-radius: 13px;
+  color: #718184;
+}
+
+.refill-empty h3 {
+  color: #183238;
+}
+
+.refill-error {
+  padding: 13px;
+  background: #fff0ed;
+  color: #b74736;
+  border-radius: 8px;
+  margin-bottom: 18px;
+}
+
+.refill-loading {
+  padding: 30px;
+  color: #718184;
+}
+
+.refill-disclaimer {
+  color: #788789;
+  font-size: 12px;
+  margin-top: 25px;
+  line-height: 1.6;
+}
+
+.refill-spinning {
+  animation: refill-spin 1s linear infinite;
+}
+
+@keyframes refill-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 750px) {
+  .refill-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .refill-summary,
+  .refill-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .refill-details {
+    gap: 7px;
+  }
+
+  .refill-page {
+    padding: 18px;
+  }
+}

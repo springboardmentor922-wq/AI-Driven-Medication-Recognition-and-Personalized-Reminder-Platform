@@ -1,0 +1,18 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+.env
+.env.*
+app/firebase-service-account.json
+
+*.dump
+*.bak
+# Uploaded user files
+uploads/
+
+# Backup files
+*.backup
+*.bak
