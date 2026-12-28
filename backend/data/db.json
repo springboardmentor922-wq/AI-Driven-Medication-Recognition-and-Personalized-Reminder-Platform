@@ -390,9 +390,340 @@
       "snoozedUntil": null,
       "notes": null,
       "createdAt": "2026-12-14T12:14:38.175Z"
+    },
+    {
+      "id": "dose_1798459962321_sch_001_0_hn2iw",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "09:00",
+      "date": "2026-12-28",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1798459962321_sch_001_1_hn2iw",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_001",
+      "scheduleId": "sch_001",
+      "scheduledTime": "21:00",
+      "date": "2026-12-28",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1798459962321_sch_002_0_hn2iw",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_002",
+      "scheduleId": "sch_002",
+      "scheduledTime": "08:30",
+      "date": "2026-12-28",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1798459962321_sch_003_0_hn2iw",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_003",
+      "scheduleId": "sch_003",
+      "scheduledTime": "21:30",
+      "date": "2026-12-28",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1797250478175_dl6qr",
+      "scheduleId": "sch_1797250478175_dl6qr",
+      "scheduledTime": "08:30",
+      "date": "2026-12-28",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
+    },
+    {
+      "id": "dose_1798459962321_sch_1797250478175_dl6qr_1_hn2iw",
+      "patientId": "usr_pat_001",
+      "medicineId": "med_1797250478175_dl6qr",
+      "scheduleId": "sch_1797250478175_dl6qr",
+      "scheduledTime": "20:30",
+      "date": "2026-12-28",
+      "status": "pending",
+      "takenAt": null,
+      "snoozedUntil": null,
+      "notes": null
     }
   ],
   "prescriptions": [
+    {
+      "id": "rx_1798460429700",
+      "patientId": "usr_pat_001",
+      "fileName": "Screenshot 2026-11-20 193401.png",
+      "fileUrl": "/uploads/rx_1798460421192_Screenshot2026-11-20193401.png",
+      "fileSize": 218552,
+      "mimeType": "image/png",
+      "uploadedAt": "2026-12-28T12:20:29.700Z",
+      "status": "pending_review",
+      "extractedData": {
+        "medicine_name": {
+          "value": "CALPOL",
+          "confidence": 0.9
+        },
+        "strength": {
+          "value": "50/5",
+          "confidence": 0.9
+        },
+        "dosage": {
+          "value": "4m",
+          "confidence": 0.9
+        },
+        "frequency": {
+          "value": "Qenx",
+          "confidence": 0.9
+        },
+        "quantity": {
+          "value": "ad",
+          "confidence": 0.9
+        },
+        "instructions": {
+          "value": "SyP",
+          "confidence": 0.9
+        },
+        "usage": "CALPOL is a common over-the-counter medication used to relieve pain and reduce fever. It contains paracetamol (acetaminophen), which is effective for headaches, muscle aches, toothaches, and general pain relief. It may also be used to reduce fever in adults and children.",
+        "medicines": [
+          {
+            "medicine_name": {
+              "value": "CALPOL",
+              "confidence": 0.9
+            },
+            "strength": {
+              "value": "50/5",
+              "confidence": 0.9
+            },
+            "dosage": {
+              "value": "4m",
+              "confidence": 0.9
+            },
+            "frequency": {
+              "value": "Qenx",
+              "confidence": 0.9
+            },
+            "quantity": {
+              "value": "ad",
+              "confidence": 0.9
+            },
+            "instructions": {
+              "value": "SyP",
+              "confidence": 0.9
+            },
+            "usage": "CALPOL is a common over-the-counter medication used to relieve pain and reduce fever. It contains paracetamol (acetaminophen), which is effective for headaches, muscle aches, toothaches, and general pain relief. It may also be used to reduce fever in adults and children."
+          },
+          {
+            "medicine_name": {
+              "value": "OGLOON",
+              "confidence": 0.9
+            },
+            "strength": {
+              "value": "3m",
+              "confidence": 0.9
+            },
+            "dosage": {
+              "value": "Tos",
+              "confidence": 0.9
+            },
+            "frequency": {
+              "value": "x",
+              "confidence": 0.9
+            },
+            "quantity": {
+              "value": "sd",
+              "confidence": 0.9
+            },
+            "instructions": {
+              "value": "syp",
+              "confidence": 0.9
+            },
+            "usage": "Therapeutic medication prescribed for clinical treatment as indicated by a medical practitioner."
+          },
+          {
+            "medicine_name": {
+              "value": "LEVOLIN",
+              "confidence": 0.9
+            },
+            "strength": {
+              "value": "SmL",
+              "confidence": 0.9
+            },
+            "dosage": {
+              "value": "TOS",
+              "confidence": 0.9
+            },
+            "frequency": {
+              "value": "x",
+              "confidence": 0.9
+            },
+            "quantity": {
+              "value": "sd",
+              "confidence": 0.9
+            },
+            "instructions": {
+              "value": "oyp",
+              "confidence": 0.9
+            },
+            "usage": "A bronchodilator used to relieve bronchospasm and wheezing in asthma and chronic obstructive pulmonary disease (COPD)."
+          },
+          {
+            "medicine_name": {
+              "value": "MEFmL-P",
+              "confidence": 0.9
+            },
+            "strength": {
+              "value": "ooys",
+              "confidence": 0.9
+            },
+            "dosage": {
+              "value": "2",
+              "confidence": 0.9
+            },
+            "frequency": {
+              "value": "OL",
+              "confidence": 0.9
+            },
+            "quantity": {
+              "value": "506",
+              "confidence": 0.9
+            },
+            "instructions": {
+              "value": "sgep",
+              "confidence": 0.9
+            },
+            "usage": "Therapeutic medication prescribed for clinical treatment as indicated by a medical practitioner."
+          }
+        ]
+      },
+      "extractedMedicines": [
+        {
+          "medicine_name": {
+            "value": "CALPOL",
+            "confidence": 0.9
+          },
+          "strength": {
+            "value": "50/5",
+            "confidence": 0.9
+          },
+          "dosage": {
+            "value": "4m",
+            "confidence": 0.9
+          },
+          "frequency": {
+            "value": "Qenx",
+            "confidence": 0.9
+          },
+          "quantity": {
+            "value": "ad",
+            "confidence": 0.9
+          },
+          "instructions": {
+            "value": "SyP",
+            "confidence": 0.9
+          },
+          "usage": "CALPOL is a common over-the-counter medication used to relieve pain and reduce fever. It contains paracetamol (acetaminophen), which is effective for headaches, muscle aches, toothaches, and general pain relief. It may also be used to reduce fever in adults and children."
+        },
+        {
+          "medicine_name": {
+            "value": "OGLOON",
+            "confidence": 0.9
+          },
+          "strength": {
+            "value": "3m",
+            "confidence": 0.9
+          },
+          "dosage": {
+            "value": "Tos",
+            "confidence": 0.9
+          },
+          "frequency": {
+            "value": "x",
+            "confidence": 0.9
+          },
+          "quantity": {
+            "value": "sd",
+            "confidence": 0.9
+          },
+          "instructions": {
+            "value": "syp",
+            "confidence": 0.9
+          },
+          "usage": "Therapeutic medication prescribed for clinical treatment as indicated by a medical practitioner."
+        },
+        {
+          "medicine_name": {
+            "value": "LEVOLIN",
+            "confidence": 0.9
+          },
+          "strength": {
+            "value": "SmL",
+            "confidence": 0.9
+          },
+          "dosage": {
+            "value": "TOS",
+            "confidence": 0.9
+          },
+          "frequency": {
+            "value": "x",
+            "confidence": 0.9
+          },
+          "quantity": {
+            "value": "sd",
+            "confidence": 0.9
+          },
+          "instructions": {
+            "value": "oyp",
+            "confidence": 0.9
+          },
+          "usage": "A bronchodilator used to relieve bronchospasm and wheezing in asthma and chronic obstructive pulmonary disease (COPD)."
+        },
+        {
+          "medicine_name": {
+            "value": "MEFmL-P",
+            "confidence": 0.9
+          },
+          "strength": {
+            "value": "ooys",
+            "confidence": 0.9
+          },
+          "dosage": {
+            "value": "2",
+            "confidence": 0.9
+          },
+          "frequency": {
+            "value": "OL",
+            "confidence": 0.9
+          },
+          "quantity": {
+            "value": "506",
+            "confidence": 0.9
+          },
+          "instructions": {
+            "value": "sgep",
+            "confidence": 0.9
+          },
+          "usage": "Therapeutic medication prescribed for clinical treatment as indicated by a medical practitioner."
+        }
+      ],
+      "confirmedAt": null,
+      "reviewNotes": "OCR text processed. Verify all extracted information against the original prescription. Unrecognized fields have been left empty."
+    },
     {
       "id": "rx_001",
       "patientId": "usr_pat_001",
@@ -457,6 +788,78 @@
     }
   ],
   "notifications": [
+    {
+      "id": "notif_1798460400823",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:20:00.823Z"
+    },
+    {
+      "id": "notif_1798460400818",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:20:00.818Z"
+    },
+    {
+      "id": "notif_1798460400814",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:20:00.814Z"
+    },
+    {
+      "id": "notif_1798460100376",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:15:00.376Z"
+    },
+    {
+      "id": "notif_1798460100370",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:15:00.370Z"
+    },
+    {
+      "id": "notif_1798460100366",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:15:00.366Z"
+    },
     {
       "id": "notif_001",
       "userId": "usr_pat_001",
