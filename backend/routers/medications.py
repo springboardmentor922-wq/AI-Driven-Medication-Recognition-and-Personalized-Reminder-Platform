@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 from backend.services.dose_service import generate_doses_for_date
 from backend.database import get_db
 from sqlalchemy.exc import SQLAlchemyError
@@ -1204,7 +1205,11 @@ def update_dose_action(
 
         elif action_data.action == "snooze":
 
-            if datetime.now() < dose.scheduled_datetime:
+            current_time = datetime.now(
+                ZoneInfo("Asia/Kolkata")
+            ).replace(tzinfo=None)
+
+            if current_time < dose.scheduled_datetime:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=(
@@ -1219,7 +1224,7 @@ def update_dose_action(
                 )
 
             dose.snoozed_until = (
-                datetime.now()
+                current_time
                 + timedelta(minutes=action_data.snooze_minutes)
             )
 
