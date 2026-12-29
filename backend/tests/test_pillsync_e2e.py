@@ -1,18 +1,18 @@
 import asyncio
 import io
-import os
 import sys
+import tempfile
 from pathlib import Path
 
 import httpx
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
-os.environ["DATABASE_URL"] = f"sqlite:///{(BACKEND_DIR / 'test_pillsync.db').as_posix()}"
-
-from app.core.database import Base, SessionLocal, engine  # noqa: E402
+from app.core.database import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.seed import seed_demo_data  # noqa: E402
 
@@ -49,21 +49,35 @@ class SyncASGIClient:
 
 @pytest.fixture(scope="module")
 def client():
-    test_db = BACKEND_DIR / "test_pillsync.db"
-    if test_db.exists():
-        test_db.unlink()
-    Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
-    try:
-        seed_demo_data(db)
-    finally:
-        db.close()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        test_db = Path(tmpdir) / "test_pillsync.db"
+        test_engine = create_engine(
+            f"sqlite:///{test_db.as_posix()}",
+            connect_args={"check_same_thread": False},
+            pool_pre_ping=True,
+        )
+        TestSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+        Base.metadata.create_all(bind=test_engine)
 
-    yield SyncASGIClient(app)
+        def override_get_db():
+            db = TestSessionLocal()
+            try:
+                yield db
+            finally:
+                db.close()
 
-    engine.dispose()
-    if test_db.exists():
-        test_db.unlink()
+        app.dependency_overrides[get_db] = override_get_db
+        db = TestSessionLocal()
+        try:
+            seed_demo_data(db)
+        finally:
+            db.close()
+
+        try:
+            yield SyncASGIClient(app)
+        finally:
+            app.dependency_overrides.pop(get_db, None)
+            test_engine.dispose()
 
 
 def _auth_headers(token: str) -> dict:

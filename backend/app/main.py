@@ -1,5 +1,7 @@
 ﻿import asyncio
 from contextlib import asynccontextmanager, suppress
+import json
+import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -27,6 +29,7 @@ from app.services.notification_service import dispatch_due_reminder_notification
 from app.services.reminder_service import generate_daily_reminders
 
 settings = get_settings()
+logger = logging.getLogger("pillsync.startup")
 
 
 async def _reminder_scheduler_loop():
@@ -41,8 +44,9 @@ async def _reminder_scheduler_loop():
                 if profile_ids:
                     generate_daily_reminders(db, profile_ids)
                     dispatch_due_reminder_notifications(db, u, profile_ids, include_all_today=False)
-        except Exception:
-            pass
+        except Exception as exc:
+            db.rollback()
+            logger.warning("Reminder scheduler iteration failed: %s", exc)
         finally:
             db.close()
 
@@ -50,12 +54,21 @@ async def _reminder_scheduler_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
-    try:
-        if settings.SEED_DEMO_DATA:
-            seed_demo_data(db)
-    finally:
-        db.close()
+    if settings.SEED_DEMO_DATA:
+        logger.info("SEED_DEMO_DATA is enabled; running idempotent demo seed check.")
+        db = SessionLocal()
+        try:
+            summary = seed_demo_data(db)
+            logger.info("Demo seed check completed: %s", json.dumps(summary))
+        except Exception:
+            db.rollback()
+            logger.exception(
+                "Demo data seeding failed during startup; continuing without modifying existing data."
+            )
+        finally:
+            db.close()
+    else:
+        logger.info("SEED_DEMO_DATA is disabled; skipping demo data seeding.")
     scheduler_task = asyncio.create_task(_reminder_scheduler_loop())
     try:
         yield

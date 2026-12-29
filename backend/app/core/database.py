@@ -2,12 +2,21 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 from app.core.config import get_settings
 
-settings = get_settings()
 
-connect_args = {"check_same_thread": False} if settings.DATABASE_URL.startswith("sqlite") else {}
+def normalize_database_url(url: str) -> str:
+    """Ensure SQLAlchemy 2.x PostgreSQL scheme compatibility (Render/Neon may provide postgres://)."""
+    if url.startswith("postgres://"):
+        return "postgresql://" + url[len("postgres://") :]
+    return url
+
+
+settings = get_settings()
+database_url = normalize_database_url(settings.DATABASE_URL)
+
+connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
 
 engine = create_engine(
-    settings.DATABASE_URL,
+    database_url,
     connect_args=connect_args,
     pool_pre_ping=True,
 )

@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -75,12 +76,13 @@ def _create_default_user_resources(db: Session, user: User) -> None:
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.email == payload.email.lower()).first()
+    email = payload.email.strip().lower()
+    existing = db.query(User).filter(func.lower(User.email) == email).first()
     if existing:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
 
     user = User(
-        email=payload.email.lower(),
+        email=email,
         full_name=payload.full_name,
         phone=payload.phone,
         password_hash=hash_password(payload.password),
@@ -99,7 +101,8 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
 
 @router.post("/login", response_model=TokenResponse)
 def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email.lower()).first()
+    email = payload.email.strip().lower()
+    user = db.query(User).filter(func.lower(User.email) == email).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -119,7 +122,8 @@ def oauth2_password_token(
     db: Session = Depends(get_db),
 ):
     """Standard OAuth2 Password Flow endpoint for OpenAPI / Swagger / OAuth2 clients."""
-    user = db.query(User).filter(User.email == form_data.username.lower()).first()
+    email = form_data.username.strip().lower()
+    user = db.query(User).filter(func.lower(User.email) == email).first()
     if not user or not verify_password(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -132,8 +136,8 @@ def oauth2_password_token(
 @router.post("/oauth", response_model=TokenResponse)
 def oauth_social_login(payload: OAuthLoginRequest, request: Request, db: Session = Depends(get_db)):
     """OAuth2 social login (Google / GitHub) with auto-provisioning on first sign-in."""
-    email = payload.email.lower()
-    user = db.query(User).filter(User.email == email).first()
+    email = payload.email.strip().lower()
+    user = db.query(User).filter(func.lower(User.email) == email).first()
     if not user:
         user = User(
             email=email,
@@ -188,7 +192,8 @@ def google_oauth_callback(
 
     user = db.query(User).filter(User.oauth_sub == google_user["sub"]).first()
     if not user:
-        user = db.query(User).filter(User.email == google_user["email"]).first()
+        g_email = google_user["email"].strip().lower()
+        user = db.query(User).filter(func.lower(User.email) == g_email).first()
 
     if not user:
         record_audit_log(

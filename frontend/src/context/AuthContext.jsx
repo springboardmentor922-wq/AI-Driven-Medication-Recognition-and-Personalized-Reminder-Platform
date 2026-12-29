@@ -9,28 +9,47 @@ export function AuthProvider({ children }) {
   const [activeProfileId, setActiveProfileId] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const loadUserAndProfiles = useCallback(async () => {
+  const loadUserAndProfiles = useCallback(async (initialUser = null) => {
     const token = localStorage.getItem("pillsync_access_token");
     if (!token) {
       setLoading(false);
       return;
     }
     try {
-      const [meRes, profRes] = await Promise.all([api.get("/auth/me"), api.get("/profiles")]);
-      setUser(meRes.data);
-      setProfiles(profRes.data);
-      if (profRes.data.length > 0) {
-        setActiveProfileId((prev) =>
-          prev && profRes.data.some((p) => p.id === prev) ? prev : profRes.data[0].id
-        );
+      if (initialUser) {
+        setUser(initialUser);
+        const profRes = await api.get("/profiles");
+        setProfiles(profRes.data);
+        if (profRes.data.length > 0) {
+          setActiveProfileId((prev) =>
+            prev && profRes.data.some((p) => p.id === prev) ? prev : profRes.data[0].id
+          );
+        } else {
+          setActiveProfileId(null);
+        }
       } else {
-        setActiveProfileId(null);
+        const [meRes, profRes] = await Promise.all([api.get("/auth/me"), api.get("/profiles")]);
+        setUser(meRes.data);
+        setProfiles(profRes.data);
+        if (profRes.data.length > 0) {
+          setActiveProfileId((prev) =>
+            prev && profRes.data.some((p) => p.id === prev) ? prev : profRes.data[0].id
+          );
+        } else {
+          setActiveProfileId(null);
+        }
       }
-    } catch {
-      localStorage.removeItem("pillsync_access_token");
-      localStorage.removeItem("pillsync_refresh_token");
-      setUser(null);
-      setProfiles([]);
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status === 401 || status === 403) {
+        localStorage.removeItem("pillsync_access_token");
+        localStorage.removeItem("pillsync_refresh_token");
+        setUser(null);
+        setProfiles([]);
+        setActiveProfileId(null);
+      } else {
+        console.warn("Failed to refresh PillSync session/profiles:", err?.message || err);
+      }
     } finally {
       setLoading(false);
     }
@@ -54,7 +73,7 @@ export function AuthProvider({ children }) {
   };
 
   const login = async (email, password, expectedRole = null) => {
-    const res = await api.post("/auth/login", { email, password });
+    const res = await api.post("/auth/login", { email: email.trim(), password });
     const actualRole = res.data?.user?.role;
     if (expectedRole && actualRole !== expectedRole) {
       const err = new Error(
@@ -64,21 +83,24 @@ export function AuthProvider({ children }) {
       throw err;
     }
     saveTokens(res.data);
-    await loadUserAndProfiles();
+    await loadUserAndProfiles(res.data.user);
     return res.data;
   };
 
   const register = async (payload) => {
-    const res = await api.post("/auth/register", payload);
+    const res = await api.post("/auth/register", {
+      ...payload,
+      email: payload.email.trim(),
+    });
     saveTokens(res.data);
-    await loadUserAndProfiles();
+    await loadUserAndProfiles(res.data.user);
     return res.data;
   };
 
   const oauthLogin = async (payload) => {
     const res = await api.post("/auth/oauth", payload);
     saveTokens(res.data);
-    await loadUserAndProfiles();
+    await loadUserAndProfiles(res.data.user);
     return res.data;
   };
 
@@ -93,7 +115,7 @@ export function AuthProvider({ children }) {
   const completeGoogleCallback = async (code, state) => {
     const res = await api.post("/auth/google/callback", { code, state });
     saveTokens(res.data);
-    await loadUserAndProfiles();
+    await loadUserAndProfiles(res.data.user);
     return res.data;
   };
 
@@ -133,7 +155,7 @@ export function AuthProvider({ children }) {
         startGoogleLogin,
         completeGoogleCallback,
         logout,
-        refreshUser: loadUserAndProfiles,
+        refreshUser: () => loadUserAndProfiles(),
         refreshProfiles,
       }}
     >

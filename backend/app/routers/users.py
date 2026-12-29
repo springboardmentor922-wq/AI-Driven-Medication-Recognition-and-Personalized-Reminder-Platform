@@ -1,5 +1,6 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -192,7 +193,8 @@ def assign_caregiver(
     db: Session = Depends(get_db),
 ):
     profile = verify_profile_access(db, current_user, payload.patient_profile_id, require_write=True)
-    caregiver = db.query(User).filter(User.email == payload.caregiver_email.lower()).first()
+    caregiver_email = payload.caregiver_email.strip().lower()
+    caregiver = db.query(User).filter(func.lower(User.email) == caregiver_email).first()
     if not caregiver or caregiver.role not in ("caregiver", "admin"):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
