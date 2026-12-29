@@ -52,7 +52,7 @@ The application provides medicine management, dose tracking, reminders, caregive
 
 ## Project Structure
 
- 
+```text
 Pillsync-project/
 │
 ├── backend/
@@ -83,6 +83,7 @@ Pillsync-project/
 │   └── index.html
 │
 └── README.md
+```
  
 
 ## Installation and Setup
