@@ -1,4 +1,5 @@
 
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -47,12 +48,29 @@ app = FastAPI(
 )
 
 
+# CORS configuration
+frontend_urls = os.getenv("FRONTEND_URL", "")
+
+allowed_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://pillsync-frontend-sooty.vercel.app",
+]
+
+# Add additional frontend URLs from Render environment variables
+if frontend_urls:
+    allowed_origins.extend(
+        url.strip().rstrip("/")
+        for url in frontend_urls.split(",")
+        if url.strip()
+    )
+
+# Remove duplicate origins
+allowed_origins = list(dict.fromkeys(allowed_origins))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
