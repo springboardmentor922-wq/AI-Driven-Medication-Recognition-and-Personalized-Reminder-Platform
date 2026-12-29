@@ -1,6 +1,6 @@
-
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 
 from .database import get_db
 from .models import (
@@ -27,7 +27,11 @@ router = APIRouter(
 # HELPER: VERIFY ACCEPTED CAREGIVER CONNECTION
 # --------------------------------------------------
 
-def verify_patient_access(caregiver_id: int, patient_id: int, db: Session):
+def verify_patient_access(
+    caregiver_id: int,
+    patient_id: int,
+    db: Session
+):
     assignment = db.query(CaregiverAssignment).filter(
         CaregiverAssignment.caregiver_id == caregiver_id,
         CaregiverAssignment.patient_id == patient_id,
@@ -47,16 +51,53 @@ def verify_patient_access(caregiver_id: int, patient_id: int, db: Session):
     ).first()
 
     if not patient:
-        raise HTTPException(status_code=404, detail="Patient not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Patient not found"
+        )
 
     return patient
+
+
+# --------------------------------------------------
+# SEARCH PATIENT BY REGISTERED EMAIL
+# --------------------------------------------------
+
+@router.get("/search-patients")
+def search_patients(
+    email: str = Query(..., min_length=3, max_length=254),
+    current_user: User = Depends(require_roles("caregiver")),
+    db: Session = Depends(get_db),
+):
+    email = email.strip().lower()
+
+    patient = db.query(User).filter(
+        func.lower(User.email) == email,
+        User.role == "patient",
+        User.is_active.is_(True),
+    ).first()
+
+    if not patient:
+        raise HTTPException(
+            status_code=404,
+            detail="No active patient found with this email address",
+        )
+
+    return {
+        "patient_id": patient.id,
+        "name": patient.name,
+        "email": patient.email,
+    }
 
 
 # --------------------------------------------------
 # CAREGIVER SENDS CONNECTION REQUEST
 # --------------------------------------------------
 
-@router.post("/request", response_model=CaregiverAssignmentResponse)
+@router.post(
+    "/request",
+    response_model=CaregiverAssignmentResponse
+)
 def send_request(
     request_data: CaregiverAssignmentCreate,
     current_user: User = Depends(require_roles("caregiver")),
@@ -69,7 +110,10 @@ def send_request(
     ).first()
 
     if not patient:
-        raise HTTPException(status_code=404, detail="Patient not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Patient not found"
+        )
 
     if patient.id == current_user.id:
         raise HTTPException(
@@ -106,7 +150,10 @@ def send_request(
 # PATIENT VIEWS INCOMING REQUESTS
 # --------------------------------------------------
 
-@router.get("/requests", response_model=list[CaregiverAssignmentResponse])
+@router.get(
+    "/requests",
+    response_model=list[CaregiverAssignmentResponse]
+)
 def get_requests(
     current_user: User = Depends(require_roles("patient")),
     db: Session = Depends(get_db),
@@ -143,6 +190,7 @@ def accept_request(
         )
 
     assignment.status = "accepted"
+
     db.commit()
     db.refresh(assignment)
 
@@ -175,6 +223,7 @@ def reject_request(
         )
 
     assignment.status = "rejected"
+
     db.commit()
     db.refresh(assignment)
 
@@ -414,4 +463,4 @@ def remove_connection(
 
     return {
         "message": "Caregiver connection removed successfully"
-    }
+    } 

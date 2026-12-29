@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   UserRound,
   Users,
+  UserSearch,
   BarChart3,
   Settings,
   FileText,
@@ -54,10 +55,7 @@ function DashboardLayout() {
 
     applyTheme();
 
-    // Update when Settings saves a new theme.
     window.addEventListener("pillsync-settings-updated", applyTheme);
-
-    // Update if settings change in another browser tab.
     window.addEventListener("storage", applyTheme);
 
     return () => {
@@ -86,8 +84,9 @@ function DashboardLayout() {
 
   const caregiverMenu = [
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
+    { name: "Find Patients", icon: UserSearch, path: "/caregiver/connections" },
     { name: "My Patients", icon: Users, path: "/caregiver/patients" },
-    { name: "Patient Monitoring", icon: ActivityIcon, path: "/caregiver/monitoring" },
+    { name: "Patient Monitoring", icon: ClipboardCheck, path: "/caregiver/monitoring" },
     { name: "My Profile", icon: UserRound, path: "/profile" },
     { name: "Settings", icon: Settings, path: "/settings" },
   ];
@@ -165,10 +164,6 @@ function DashboardLayout() {
       </main>
     </div>
   );
-}
-
-function ActivityIcon(props) {
-  return <ClipboardCheck {...props} />;
 }
 
 export default DashboardLayout;

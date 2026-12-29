@@ -7,6 +7,9 @@ import {
   X,
   Trash2,
   RefreshCw,
+  Search,
+  Mail,
+  User,
 } from "lucide-react";
 
 import api from "../services/api";
@@ -20,10 +23,20 @@ function Caregivers() {
 
   const [requests, setRequests] = useState([]);
   const [connections, setConnections] = useState([]);
-  const [patientId, setPatientId] = useState("");
+
+  const [email, setEmail] = useState("");
+  const [patientResult, setPatientResult] = useState(null);
+
   const [loading, setLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
+  const [sending, setSending] = useState(false);
+
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  // --------------------------------
+  // LOAD CONNECTIONS AND REQUESTS
+  // --------------------------------
 
   const loadData = async () => {
     setLoading(true);
@@ -58,11 +71,9 @@ function Caregivers() {
         );
       }
     } catch (err) {
-      const detail = err.response?.data?.detail;
       setError(
-        typeof detail === "string"
-          ? detail
-          : "Unable to load caregiver information."
+        err.response?.data?.detail ||
+          "Unable to load caregiver information."
       );
     } finally {
       setLoading(false);
@@ -73,28 +84,88 @@ function Caregivers() {
     loadData();
   }, [isPatient]);
 
-  const sendRequest = async (e) => {
+  // --------------------------------
+  // SEARCH PATIENT BY EMAIL
+  // --------------------------------
+
+  const searchPatient = async (e) => {
     e.preventDefault();
+
     setError("");
     setMessage("");
+    setPatientResult(null);
+
+    const searchEmail = email.trim();
+
+    if (!searchEmail) {
+      setError("Please enter the patient's registered email.");
+      return;
+    }
+
+    setSearching(true);
+
+    try {
+      const response = await api.get(
+        "/caregivers/search-patients",
+        {
+          params: {
+            email: searchEmail,
+          },
+        }
+      );
+
+      setPatientResult(response.data);
+      setMessage("Patient found successfully.");
+    } catch (err) {
+      setError(
+        err.response?.data?.detail ||
+          "Patient search failed."
+      );
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  // --------------------------------
+  // SEND CONNECTION REQUEST
+  // --------------------------------
+
+  const sendRequest = async () => {
+    if (!patientResult) {
+      setError("Search and select a patient first.");
+      return;
+    }
+
+    setError("");
+    setMessage("");
+    setSending(true);
 
     try {
       await api.post("/caregivers/request", {
-        patient_id: Number(patientId),
+        patient_id: Number(patientResult.patient_id),
       });
 
-      setMessage("Caregiver request sent successfully.");
-      setPatientId("");
+      setMessage(
+        "Connection request sent successfully. The patient must approve it."
+      );
+
+      setPatientResult(null);
+      setEmail("");
+
       await loadData();
     } catch (err) {
-      const detail = err.response?.data?.detail;
       setError(
-        typeof detail === "string"
-          ? detail
-          : "Unable to send request. Check the patient ID."
+        err.response?.data?.detail ||
+          "Unable to send connection request."
       );
+    } finally {
+      setSending(false);
     }
   };
+
+  // --------------------------------
+  // PATIENT ACCEPTS OR REJECTS
+  // --------------------------------
 
   const respondToRequest = async (requestId, action) => {
     setError("");
@@ -112,15 +183,27 @@ function Caregivers() {
       );
 
       await loadData();
-    } catch {
-      setError("Unable to update caregiver request.");
+    } catch (err) {
+      setError(
+        err.response?.data?.detail ||
+          "Unable to update the request."
+      );
     }
   };
 
+  // --------------------------------
+  // REMOVE CONNECTION
+  // --------------------------------
+
   const removeConnection = async (assignmentId) => {
-    if (!window.confirm("Remove this caregiver connection?")) {
-      return;
-    }
+    const confirmed = window.confirm(
+      "Are you sure you want to remove this connection?"
+    );
+
+    if (!confirmed) return;
+
+    setError("");
+    setMessage("");
 
     try {
       await api.delete(
@@ -128,156 +211,289 @@ function Caregivers() {
       );
 
       setMessage("Connection removed successfully.");
+
       await loadData();
-    } catch {
-      setError("Unable to remove connection.");
+    } catch (err) {
+      setError(
+        err.response?.data?.detail ||
+          "Unable to remove connection."
+      );
     }
   };
 
+  // --------------------------------
+  // LOADING
+  // --------------------------------
+
+  if (loading) {
+    return (
+      <div className="caregiver-management">
+        <div className="caregiver-loading">
+          <RefreshCw size={20} className="spin" />
+          <p>Loading caregiver information...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // --------------------------------
+  // MAIN UI
+  // --------------------------------
+
   return (
-    <div className="caregivers-page">
-      <header className="caregivers-header">
+    <div className="caregiver-management">
+
+      <div className="caregiver-page-header">
         <div>
           <h1>Caregiver Management</h1>
-          <p>Manage patient and caregiver connections.</p>
+          <p>
+            Manage patient connections and caregiver requests.
+          </p>
         </div>
-        <Users size={36} />
-      </header>
 
-      {error && <div className="caregiver-error">{error}</div>}
-      {message && <div className="caregiver-success">{message}</div>}
+        <button
+          className="caregiver-refresh-btn"
+          onClick={loadData}
+          type="button"
+        >
+          <RefreshCw size={16} />
+          Refresh
+        </button>
+      </div>
+
+      {error && (
+        <div className="caregiver-alert caregiver-error">
+          {error}
+        </div>
+      )}
+
+      {message && (
+        <div className="caregiver-alert caregiver-success">
+          {message}
+        </div>
+      )}
+
+      {/* CAREGIVER SEARCH AND REQUEST */}
 
       {!isPatient && (
         <section className="caregiver-card">
-          <h2>
+          <div className="caregiver-section-title">
             <UserPlus size={21} />
-            Send Patient Connection Request
-          </h2>
+            <div>
+              <h2>Find a Patient</h2>
+              <p>
+                Search using the patient's registered email address.
+              </p>
+            </div>
+          </div>
 
-          <form onSubmit={sendRequest} className="caregiver-form">
-            <label>
-              Patient User ID
-              <input
-                type="number"
-                min="1"
-                value={patientId}
-                onChange={(e) => setPatientId(e.target.value)}
-                placeholder="Enter patient user ID"
-                required
-              />
-            </label>
+          <form
+            onSubmit={searchPatient}
+            className="caregiver-search-form"
+          >
+            <div className="caregiver-input-group">
+              <label htmlFor="patient-email">
+                Patient Email Address
+              </label>
 
-            <button type="submit">
-              <UserPlus size={18} />
-              Send Request
+              <div className="caregiver-input-wrapper">
+                <Mail size={18} />
+
+                <input
+                  id="patient-email"
+                  type="email"
+                  placeholder="Enter registered patient email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setPatientResult(null);
+                  }}
+                  required
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="caregiver-primary-btn"
+              disabled={searching}
+            >
+              <Search size={17} />
+              {searching ? "Searching..." : "Search Patient"}
             </button>
           </form>
-        </section>
-      )}
 
-      {isPatient && (
-        <section className="caregiver-card">
-          <h2>Pending Caregiver Requests ({requests.length})</h2>
-
-          {loading ? (
-            <p>Loading requests...</p>
-          ) : requests.length === 0 ? (
-            <p className="caregiver-empty">
-              No pending caregiver requests.
-            </p>
-          ) : (
-            requests.map((request) => (
-              <div className="caregiver-item" key={request.id}>
+          {patientResult && (
+            <div className="caregiver-patient-result">
+              <div className="caregiver-patient-info">
                 <div className="caregiver-avatar">
-                  <Users size={22} />
+                  <User size={23} />
                 </div>
 
-                <div className="caregiver-info">
-                  <strong>
-                    {request.name || request.caregiver_name || "Caregiver"}
-                  </strong>
-                  <p>{request.email || "Email not available"}</p>
-                  <span>Status: {request.status || "Pending"}</span>
-                </div>
-
-                <div className="caregiver-actions">
-                  <button
-                    className="accept-button"
-                    onClick={() =>
-                      respondToRequest(request.id, "accept")
-                    }
-                    title="Accept"
-                  >
-                    <Check size={17} />
-                  </button>
-
-                  <button
-                    className="reject-button"
-                    onClick={() =>
-                      respondToRequest(request.id, "reject")
-                    }
-                    title="Reject"
-                  >
-                    <X size={17} />
-                  </button>
+                <div>
+                  <h3>{patientResult.name || "Patient"}</h3>
+                  <p>{patientResult.email}</p>
+                  <small>
+                    Patient ID: {patientResult.patient_id}
+                  </small>
                 </div>
               </div>
-            ))
+
+              <button
+                type="button"
+                className="caregiver-primary-btn"
+                onClick={sendRequest}
+                disabled={sending}
+              >
+                <UserPlus size={17} />
+                {sending ? "Sending..." : "Send Request"}
+              </button>
+            </div>
           )}
         </section>
       )}
 
-      <section className="caregiver-card">
-        <div className="caregiver-section-header">
-          <h2>
-            {isPatient ? "My Caregivers" : "My Patients"}
-            {" "}({connections.length})
-          </h2>
+      {/* PATIENT INCOMING REQUESTS */}
 
-          <button
-            className="refresh-button"
-            onClick={loadData}
-            title="Refresh"
-          >
-            <RefreshCw size={17} />
-          </button>
+      {isPatient && (
+        <section className="caregiver-card">
+          <div className="caregiver-section-title">
+            <Users size={21} />
+            <div>
+              <h2>Pending Caregiver Requests</h2>
+              <p>
+                Review requests before connecting with a caregiver.
+              </p>
+            </div>
+          </div>
+
+          {requests.length === 0 ? (
+            <div className="caregiver-empty">
+              <Users size={30} />
+              <p>No pending caregiver requests.</p>
+            </div>
+          ) : (
+            <div className="caregiver-list">
+              {requests.map((request) => (
+                <div
+                  className="caregiver-list-item"
+                  key={request.id}
+                >
+                  <div>
+                    <h3>Caregiver Request</h3>
+                    <p>
+                      Request ID: {request.id}
+                    </p>
+                  </div>
+
+                  <div className="caregiver-actions">
+                    <button
+                      type="button"
+                      className="caregiver-accept-btn"
+                      onClick={() =>
+                        respondToRequest(
+                          request.id,
+                          "accept"
+                        )
+                      }
+                    >
+                      <Check size={16} />
+                      Accept
+                    </button>
+
+                    <button
+                      type="button"
+                      className="caregiver-reject-btn"
+                      onClick={() =>
+                        respondToRequest(
+                          request.id,
+                          "reject"
+                        )
+                      }
+                    >
+                      <X size={16} />
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* EXISTING CONNECTIONS */}
+
+      <section className="caregiver-card">
+        <div className="caregiver-section-title">
+          <Users size={21} />
+
+          <div>
+            <h2>
+              {isPatient ? "My Caregivers" : "My Patients"}
+            </h2>
+
+            <p>
+              {connections.length} connected{" "}
+              {isPatient ? "caregiver(s)" : "patient(s)"}
+            </p>
+          </div>
         </div>
 
-        {loading ? (
-          <p>Loading connections...</p>
-        ) : connections.length === 0 ? (
-          <p className="caregiver-empty">
-            No accepted connections yet.
-          </p>
+        {connections.length === 0 ? (
+          <div className="caregiver-empty">
+            <Users size={30} />
+            <p>
+              {isPatient
+                ? "You do not have any connected caregivers yet."
+                : "You do not have any connected patients yet."}
+            </p>
+          </div>
         ) : (
-          connections.map((connection) => (
-            <div
-              className="caregiver-item"
-              key={connection.assignment_id}
-            >
-              <div className="caregiver-avatar">
-                <Users size={22} />
-              </div>
-
-              <div className="caregiver-info">
-                <strong>{connection.name || "User"}</strong>
-                <p>{connection.email || "Email not available"}</p>
-                <span>Connected</span>
-              </div>
-
-              <button
-                className="remove-button"
-                onClick={() =>
-                  removeConnection(connection.assignment_id)
-                }
-                title="Remove connection"
+          <div className="caregiver-list">
+            {connections.map((connection) => (
+              <div
+                className="caregiver-list-item"
+                key={connection.assignment_id}
               >
-                <Trash2 size={17} />
-              </button>
-            </div>
-          ))
+                <div className="caregiver-patient-info">
+                  <div className="caregiver-avatar">
+                    <User size={23} />
+                  </div>
+
+                  <div>
+                    <h3>
+                      {connection.name || "User"}
+                    </h3>
+
+                    <p>{connection.email}</p>
+
+                    <small>
+                      {isPatient
+                        ? `Caregiver ID: ${connection.caregiver_id}`
+                        : `Patient ID: ${connection.patient_id}`}
+                    </small>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="caregiver-remove-btn"
+                  onClick={() =>
+                    removeConnection(
+                      connection.assignment_id
+                    )
+                  }
+                >
+                  <Trash2 size={16} />
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
         )}
       </section>
+
     </div>
   );
 }

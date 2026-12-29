@@ -67,6 +67,8 @@ function AppRoutes() {
       >
         <Route path="/dashboard" element={<RoleDashboard />} />
 
+        {/* PATIENT ROUTES */}
+
         <Route
           path="/medicines"
           element={
@@ -148,6 +150,8 @@ function AppRoutes() {
           }
         />
 
+        {/* CAREGIVER ROUTES */}
+
         <Route
           path="/caregiver/patients"
           element={
@@ -166,6 +170,19 @@ function AppRoutes() {
           }
         />
 
+        {/* NEW: CAREGIVER PATIENT SEARCH AND CONNECTIONS */}
+
+        <Route
+          path="/caregiver/connections"
+          element={
+            <ProtectedRoute allowedRoles={["caregiver"]}>
+              <Caregivers />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* ADMIN ROUTES */}
+
         <Route
           path="/admin/users"
           element={
@@ -183,6 +200,8 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
+        {/* COMMON ROUTES */}
 
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />

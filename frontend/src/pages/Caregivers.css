@@ -1,90 +1,74 @@
 
-.caregivers-page {
-  min-height: 100vh;
-  padding: 32px;
-  background: #f4f8f8;
+/* ==========================================
+   CAREGIVER MANAGEMENT PAGE
+========================================== */
+
+.caregiver-management {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+  box-sizing: border-box;
+  color: #183238;
 }
 
-.caregivers-header {
+/* ==========================================
+   PAGE HEADER
+========================================== */
+
+.caregiver-page-header {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 28px;
-  color: #183238;
+  gap: 16px;
+  margin-bottom: 26px;
 }
 
-.caregivers-header h1 {
-  font-size: 28px;
+.caregiver-page-header h1 {
   margin: 0 0 8px;
+  font-size: 26px;
   font-weight: 800;
+  color: #183238;
 }
 
-.caregivers-header p {
-  color: #718589;
+.caregiver-page-header p {
   margin: 0;
+  color: #718589;
+  font-size: 14px;
 }
 
-.caregiver-card {
-  background: white;
-  padding: 25px;
-  border-radius: 16px;
-  margin-bottom: 24px;
-  box-shadow: 0 4px 18px rgba(24, 50, 56, 0.05);
-}
+/* ==========================================
+   REFRESH BUTTON
+========================================== */
 
-.caregiver-card h2 {
+.caregiver-refresh-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: #183238;
-  font-size: 19px;
-  margin: 0 0 20px;
-}
-
-.caregiver-form {
-  display: flex;
-  align-items: flex-end;
-  gap: 15px;
-}
-
-.caregiver-form label {
-  display: flex;
-  flex-direction: column;
+  justify-content: center;
   gap: 8px;
-  flex: 1;
-  color: #40575b;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.caregiver-form input {
-  padding: 12px;
+  padding: 11px 17px;
   border: 1px solid #dce7e7;
   border-radius: 9px;
-  outline: none;
+  background: white;
+  color: #168f84;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.caregiver-form input:focus {
-  border-color: #249c91;
+.caregiver-refresh-btn:hover {
+  background: #eaf5f3;
 }
 
-.caregiver-form button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: none;
-  padding: 12px 20px;
-  border-radius: 9px;
-  background: #168f84;
-  color: white;
-  font-weight: 700;
-}
+/* ==========================================
+   ALERTS
+========================================== */
 
-.caregiver-error,
-.caregiver-success {
-  padding: 12px 15px;
-  border-radius: 9px;
+.caregiver-alert {
+  padding: 13px 16px;
   margin-bottom: 18px;
+  border-radius: 10px;
+  font-size: 14px;
 }
 
 .caregiver-error {
@@ -97,107 +81,436 @@
   background: #eaf8f0;
 }
 
-.caregiver-item {
+/* ==========================================
+   MAIN CARDS
+========================================== */
+
+.caregiver-card {
+  width: 100%;
+  padding: 26px;
+  margin-bottom: 24px;
+  box-sizing: border-box;
+  background: #ffffff;
+  border: 1px solid #e7eeee;
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(24, 50, 56, 0.05);
+}
+
+/* ==========================================
+   SECTION TITLES
+========================================== */
+
+.caregiver-section-title {
   display: flex;
-  align-items: center;
-  gap: 15px;
-  padding: 16px 8px;
-  border-bottom: 1px solid #edf1f1;
-}
-
-.caregiver-item:last-child {
-  border-bottom: none;
-}
-
-.caregiver-avatar {
-  width: 45px;
-  height: 45px;
-  border-radius: 12px;
-  background: #eaf5f3;
+  align-items: flex-start;
+  gap: 13px;
+  margin-bottom: 24px;
   color: #168f84;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
-.caregiver-info {
-  flex: 1;
+.caregiver-section-title > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.caregiver-section-title h2 {
+  margin: 0 0 7px;
+  color: #183238;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.caregiver-section-title p {
+  margin: 0;
+  color: #718589;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ==========================================
+   FIND PATIENT - SEARCH FORM
+========================================== */
+
+.caregiver-search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  align-items: end;
+  gap: 18px;
+  width: 100%;
+}
+
+.caregiver-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
   min-width: 0;
 }
 
-.caregiver-info strong {
-  color: #183238;
+.caregiver-input-group label {
+  color: #40575b;
+  font-size: 14px;
+  font-weight: 650;
 }
 
-.caregiver-info p {
+.caregiver-input-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 1px solid #dce7e7;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #829698;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.caregiver-input-wrapper:focus-within {
+  border-color: #168f84;
+  box-shadow: 0 0 0 3px rgba(22, 143, 132, 0.10);
+}
+
+.caregiver-input-wrapper svg {
+  flex-shrink: 0;
+}
+
+.caregiver-input-wrapper input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #183238;
+  font-size: 14px;
+}
+
+.caregiver-input-wrapper input::placeholder {
+  color: #a0afb1;
+}
+
+/* ==========================================
+   PRIMARY BUTTON
+========================================== */
+
+.caregiver-primary-btn {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 10px;
+  background: #168f84;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.caregiver-primary-btn:hover {
+  background: #11796f;
+}
+
+.caregiver-primary-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ==========================================
+   PATIENT SEARCH RESULT
+========================================== */
+
+.caregiver-patient-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid #dcefeb;
+  border-radius: 12px;
+  background: #f5fbf9;
+}
+
+.caregiver-patient-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.caregiver-avatar {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #eaf5f3;
+  color: #168f84;
+}
+
+.caregiver-patient-info h3 {
+  margin: 0 0 5px;
+  color: #183238;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.caregiver-patient-info p {
+  margin: 0 0 5px;
   color: #718589;
   font-size: 13px;
-  margin: 5px 0;
+  overflow-wrap: anywhere;
 }
 
-.caregiver-info span {
+.caregiver-patient-info small {
   color: #168f84;
   font-size: 12px;
 }
 
-.caregiver-actions {
+/* ==========================================
+   LISTS
+========================================== */
+
+.caregiver-list {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  width: 100%;
 }
 
-.caregiver-actions button,
-.remove-button,
-.refresh-button {
-  border: none;
-  padding: 9px;
-  border-radius: 8px;
+.caregiver-list-item {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 5px;
+  border-bottom: 1px solid #edf1f1;
 }
 
-.accept-button {
+.caregiver-list-item:last-child {
+  border-bottom: none;
+}
+
+.caregiver-list-item h3 {
+  margin: 0 0 6px;
+  color: #183238;
+  font-size: 15px;
+}
+
+.caregiver-list-item p {
+  margin: 0 0 5px;
+  color: #718589;
+  font-size: 13px;
+}
+
+.caregiver-list-item small {
+  color: #168f84;
+  font-size: 12px;
+}
+
+/* ==========================================
+   ACTION BUTTONS
+========================================== */
+
+.caregiver-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.caregiver-accept-btn,
+.caregiver-reject-btn,
+.caregiver-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.caregiver-accept-btn {
   color: #147a52;
   background: #eaf8f0;
 }
 
-.reject-button,
-.remove-button {
+.caregiver-reject-btn,
+.caregiver-remove-btn {
   color: #c0392b;
   background: #fff0ee;
 }
 
-.refresh-button {
-  color: #168f84;
-  background: #eaf5f3;
+.caregiver-accept-btn:hover {
+  background: #d6f1e2;
 }
 
-.caregiver-section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.caregiver-reject-btn:hover,
+.caregiver-remove-btn:hover {
+  background: #ffe0dc;
 }
 
-.caregiver-section-header h2 {
-  margin-bottom: 15px;
-}
+/* ==========================================
+   EMPTY STATE
+========================================== */
 
 .caregiver-empty {
-  color: #718589;
-  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px 15px;
+  color: #91a3a5;
+  text-align: center;
 }
 
-@media (max-width: 600px) {
-  .caregivers-page {
+.caregiver-empty p {
+  margin: 0;
+  color: #718589;
+  font-size: 14px;
+}
+
+/* ==========================================
+   LOADING
+========================================== */
+
+.caregiver-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 250px;
+  color: #168f84;
+}
+
+.caregiver-loading p {
+  color: #718589;
+  font-size: 14px;
+}
+
+.spin {
+  animation: caregiver-spin 1s linear infinite;
+}
+
+@keyframes caregiver-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ==========================================
+   DARK THEME
+========================================== */
+
+[data-theme="dark"] .caregiver-management {
+  color: #e6eeee;
+}
+
+[data-theme="dark"] .caregiver-card,
+[data-theme="dark"] .caregiver-refresh-btn {
+  background: #203638;
+  border-color: #354b4d;
+}
+
+[data-theme="dark"] .caregiver-page-header h1,
+[data-theme="dark"] .caregiver-section-title h2,
+[data-theme="dark"] .caregiver-list-item h3,
+[data-theme="dark"] .caregiver-patient-info h3 {
+  color: #e6eeee;
+}
+
+[data-theme="dark"] .caregiver-input-wrapper {
+  background: #263e40;
+  border-color: #40585a;
+}
+
+[data-theme="dark"] .caregiver-input-wrapper input {
+  color: #e6eeee;
+}
+
+[data-theme="dark"] .caregiver-patient-result {
+  background: #203c39;
+  border-color: #315b54;
+}
+
+[data-theme="dark"] .caregiver-list-item {
+  border-color: #354b4d;
+}
+
+/* ==========================================
+   RESPONSIVE DESIGN
+========================================== */
+
+@media (max-width: 768px) {
+  .caregiver-management {
+    padding: 18px;
+  }
+
+  .caregiver-card {
+    padding: 20px;
+  }
+
+  .caregiver-search-form {
+    grid-template-columns: 1fr;
+  }
+
+  .caregiver-search-form .caregiver-primary-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .caregiver-management {
+    padding: 14px;
+  }
+
+  .caregiver-page-header {
+    align-items: flex-start;
+  }
+
+  .caregiver-page-header h1 {
+    font-size: 22px;
+  }
+
+  .caregiver-refresh-btn {
+    padding: 9px;
+    font-size: 12px;
+  }
+
+  .caregiver-card {
     padding: 16px;
   }
 
-  .caregiver-form {
+  .caregiver-patient-result,
+  .caregiver-list-item {
+    align-items: flex-start;
     flex-direction: column;
-    align-items: stretch;
   }
 
-  .caregiver-item {
-    flex-wrap: wrap;
+  .caregiver-patient-result .caregiver-primary-btn,
+  .caregiver-remove-btn {
+    width: 100%;
+  }
+
+  .caregiver-actions {
+    width: 100%;
+  }
+
+  .caregiver-actions button {
+    flex: 1;
   }
 }
