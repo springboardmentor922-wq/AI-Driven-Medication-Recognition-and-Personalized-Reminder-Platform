@@ -12,7 +12,7 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 from .database import get_db
-from .models import User, RefreshToken
+from .models import User, RefreshToken, Role
 from .schemas import (
     UserCreate,
     UserLogin,
@@ -249,7 +249,7 @@ def register(
     db: Session = Depends(get_db)
 ):
     email = user_data.email.strip().lower()
-    role = user_data.role.strip().lower()
+    role_name = user_data.role.strip().lower()
     name = user_data.name.strip()
 
     if not name:
@@ -258,18 +258,28 @@ def register(
             detail="Name cannot be empty"
         )
 
-    if role not in {"patient", "caregiver"}:
+    # Public registration is only for patients and caregivers.
+    if role_name not in {"patient", "caregiver"}:
         raise HTTPException(
             status_code=400,
             detail="Public registration is allowed only for patients and caregivers"
         )
 
-    if db.query(User).filter(
-        User.email == email
-    ).first():
+    if db.query(User).filter(User.email == email).first():
         raise HTTPException(
             status_code=400,
             detail="Email is already registered"
+        )
+
+    # Find the role in the database.
+    role_record = db.query(Role).filter(
+        Role.name == role_name
+    ).first()
+
+    if not role_record:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Role '{role_name}' is missing from the database"
         )
 
     user = User(
@@ -277,7 +287,7 @@ def register(
         full_name=name,
         email=email,
         password_hash=hash_password(user_data.password),
-        role=role,
+        role_record=role_record,
         is_active=True
     )
 
@@ -285,7 +295,6 @@ def register(
         db.add(user)
         db.commit()
         db.refresh(user)
-
     except Exception:
         db.rollback()
         raise HTTPException(
@@ -294,7 +303,6 @@ def register(
         )
 
     return user
-
 
 
 
