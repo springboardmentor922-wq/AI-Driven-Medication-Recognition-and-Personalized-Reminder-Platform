@@ -73,7 +73,7 @@ const SEED_USERS = [
   { id: 4, name: "Sneha", role: "Caregiver", email: "sneha@mail.com", phone: "+91 90000 11111", caregiver: "", password: "123456" },
   { id: 5, name: "Priya Reddy", role: "Caregiver", email: "priya@mail.com", phone: "+91 90000 22222", caregiver: "", password: "123456" },
 ];
-const ADMIN = { id: 0, name: "Admin", role: "Admin", email: "admin@pillsync.com", password: "Admin@123" };
+const ADMIN = { id: 0, name: "Admin", role: "Admin", email: "admin@pillsync.com", password: "" };
 
 /* ---------- shared UI ---------- */
 const ICO = { Taken: "✔", Pending: "◔", Upcoming: "⏳", Missed: "✖" };

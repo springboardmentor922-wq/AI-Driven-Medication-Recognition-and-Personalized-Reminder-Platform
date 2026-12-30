@@ -1,3 +1,4 @@
+import os
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -10,6 +11,8 @@ from . import models, auth, profile, admin, medication, caregiver, ocr, refill, 
 from .security import hash_password
 
 Base.metadata.create_all(bind=engine)
+
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "Admin@123")
 
 
 def seed_roles():
@@ -32,7 +35,7 @@ def seed_admin():
             db.add(models.User(
                 full_name="PillSync Admin",
                 email=email,
-                hashed_password=hash_password("Admin@123"),
+                hashed_password=hash_password(ADMIN_PASSWORD),
                 role_id=role.id,
             ))
             db.commit()
@@ -50,9 +53,12 @@ scheduler.start()
 
 app = FastAPI(title="PillSync API")
 
+origins = ["http://localhost:5173", "http://localhost:3000"]
+origins += [u.strip().rstrip("/") for u in os.getenv("FRONTEND_URL", "").split(",") if u.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -70,4 +76,4 @@ app.include_router(analytics.router)
 
 @app.get("/")
 def home():
-    return {"message": "PillSync backend is running (Milestones 1, 2 & 3)"}
+    return {"message": "PillSync backend is running"}
