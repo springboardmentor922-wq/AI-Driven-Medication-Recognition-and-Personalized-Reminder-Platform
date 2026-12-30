@@ -192,3 +192,15 @@ python -m pytest backend/tests -v
 Tests cover authentication and role access, profile/assignment persistence, medication CRUD and schedules, taken/missed/snoozed doses, history filters, patient-owned notification tokens, duplicate FCM prevention, caregiver-visible schedules/history/reports, assignment removal, and safe role changes. FCM dispatch tests use a mocked sender; verify actual delivery with the patient Settings test button after configuring Firebase.
 
 The Postman collection for the patient-to-caregiver workflow is in `postman/PillSync.postman_collection.json`. Configure its local administrator email/password variables and use unique test email addresses before running the registration and assignment requests. Milestone checklist status and external access blockers are tracked in [docs/milestone-audit.md](docs/milestone-audit.md).
+
+## Deploying with GitHub
+
+The repository is prepared for a split deployment:
+
+1. Push this repository to GitHub on the `main` branch.
+2. In GitHub, open **Settings > Pages**, set **Source** to **GitHub Actions**, and enable Pages.
+3. Add a repository variable named `VITE_API_URL` containing the public backend URL plus `/api/v1`, for example `https://pillsync-api.onrender.com/api/v1`.
+4. Use **Blueprint** in Render or another Docker host and deploy the root `Dockerfile`/`render.yaml`.
+5. Set `CORS_ORIGINS` on the backend to the exact GitHub Pages origin, for example `https://YOUR-USERNAME.github.io`.
+6. Set `JWT_SECRET` to a secure random value and `APP_ENVIRONMENT=production` on the backend.
+7. Never commit `.env`, database files, Firebase service-account JSON, or JWT secrets. The checked-in `.env.example` and `frontend/.env.example` files are safe templates.

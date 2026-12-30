@@ -1,0 +1,332 @@
+{
+  "info": {
+    "_postman_id": "d6140f52-16a6-46ce-b653-8291dc2418dc",
+    "name": "PillSync API workflow",
+    "description": "Local end-to-end checks for patient registration, caregiver assignment, medication scheduling, dose confirmation, and caregiver monitoring. Provision an admin account before running the admin requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "patientEmail", "value": "pillsync.patient@example.test" },
+    { "key": "patientPassword", "value": "Change-this-test-password-123" },
+    { "key": "caregiverEmail", "value": "pillsync.caregiver@example.test" },
+    { "key": "caregiverPassword", "value": "Change-this-test-password-123" },
+    { "key": "adminEmail", "value": "admin@example.test" },
+    { "key": "adminPassword", "value": "replace-with-local-admin-password" },
+    { "key": "patientToken", "value": "" },
+    { "key": "caregiverToken", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "patientId", "value": "" },
+    { "key": "caregiverId", "value": "" },
+    { "key": "medicineId", "value": "" },
+    { "key": "assignmentId", "value": "" },
+    { "key": "startDate", "value": "" },
+    { "key": "endDate", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "API health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Patient setup",
+      "item": [
+        {
+          "name": "Register patient",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"PillSync Test Patient\",\n  \"email\": \"{{patientEmail}}\",\n  \"password\": \"{{patientPassword}}\",\n  \"role\": \"patient\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register"
+          }
+        },
+        {
+          "name": "Login patient",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Patient login succeeded', function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set('patientToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{patientEmail}}\",\n  \"password\": \"{{patientPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Read patient profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Patient profile loaded', function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set('patientId', pm.response.json().patient_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{patientToken}}" }],
+            "url": "{{baseUrl}}/api/v1/patients/me"
+          }
+        },
+        {
+          "name": "Update patient profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{patientToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contact_number\": \"+1-555-0100\",\n  \"health_conditions\": [\n    { \"condition_name\": \"Example condition\", \"description\": \"Test data only\" }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/patients/me"
+          }
+        },
+        {
+          "name": "Create reference medicine",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const format = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');",
+                  "const start = new Date();",
+                  "const end = new Date(start);",
+                  "end.setDate(end.getDate() + 29);",
+                  "pm.collectionVariables.set('startDate', format(start));",
+                  "pm.collectionVariables.set('endDate', format(end));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Medicine created', function () { pm.response.to.have.status(201); });",
+                  "pm.collectionVariables.set('medicineId', pm.response.json().medicine_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{patientToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example medicine\",\n  \"strength\": \"10 mg\",\n  \"dosage_amount\": \"1 tablet\",\n  \"units_per_dose\": 1,\n  \"frequency\": \"once_daily\",\n  \"duration_days\": 30,\n  \"start_date\": \"{{startDate}}\",\n  \"end_date\": \"{{endDate}}\",\n  \"timing_slots\": [{ \"period\": \"Morning\", \"time\": \"08:00\" }],\n  \"food_instruction\": \"none\",\n  \"initial_quantity\": 30,\n  \"low_stock_threshold\": 5,\n  \"reminders_enabled\": false\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/medicines"
+          }
+        },
+        {
+          "name": "Read today's schedule",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{patientToken}}" }],
+            "url": "{{baseUrl}}/api/v1/medicines/schedule?date={{startDate}}"
+          }
+        },
+        {
+          "name": "Confirm medicine dose",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{patientToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduled_for\": \"{{startDate}}T08:00:00\",\n  \"status\": \"taken\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/medicines/{{medicineId}}/doses"
+          }
+        },
+        {
+          "name": "Read adherence report",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{patientToken}}" }],
+            "url": "{{baseUrl}}/api/v1/medicines/reports/adherence"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Caregiver assignment and monitoring",
+      "item": [
+        {
+          "name": "Register caregiver",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"PillSync Test Caregiver\",\n  \"email\": \"{{caregiverEmail}}\",\n  \"password\": \"{{caregiverPassword}}\",\n  \"role\": \"caregiver\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register"
+          }
+        },
+        {
+          "name": "Login caregiver",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Caregiver login succeeded', function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set('caregiverToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{caregiverEmail}}\",\n  \"password\": \"{{caregiverPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Read caregiver profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Caregiver profile loaded', function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set('caregiverId', pm.response.json().caregiver_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{caregiverToken}}" }],
+            "url": "{{baseUrl}}/api/v1/caregivers/me"
+          }
+        },
+        {
+          "name": "Login administrator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login succeeded', function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set('adminToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Assign caregiver to patient",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Assignment created', function () { pm.response.to.have.status(201); });",
+                  "pm.collectionVariables.set('assignmentId', pm.response.json().assignment_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"caregiver_id\": \"{{caregiverId}}\",\n  \"patient_id\": \"{{patientId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/assign-caregiver"
+          }
+        },
+        {
+          "name": "Read assigned patients",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{caregiverToken}}" }],
+            "url": "{{baseUrl}}/api/v1/caregivers/assigned-patients"
+          }
+        },
+        {
+          "name": "Read assigned patient schedule",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{caregiverToken}}" }],
+            "url": "{{baseUrl}}/api/v1/caregivers/assigned-patients/{{patientId}}/schedule?date={{startDate}}"
+          }
+        },
+        {
+          "name": "Read assigned patient history",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{caregiverToken}}" }],
+            "url": "{{baseUrl}}/api/v1/caregivers/assigned-patients/{{patientId}}/history"
+          }
+        },
+        {
+          "name": "Remove caregiver assignment",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/v1/admin/assignments/{{assignmentId}}"
+          }
+        }
+      ]
+    }
+  ]
+}
