@@ -1,5 +1,9 @@
 # PillSync – Intelligent Medication Reminder and Medication Tracking Platform
 
+## 🎥 Project Demo
+
+[▶ Watch PillSync Demo](PillSync-Demo.mp4)
+
 ## 1. Project Overview
 
 PillSync is a full-stack medication management platform designed to help patients organize their prescriptions, manage medication schedules, track dosage adherence, and monitor medicine inventory.
