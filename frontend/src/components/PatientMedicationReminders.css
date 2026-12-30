@@ -1,0 +1,88 @@
+.patient-reminders-panel {
+  min-width: 0;
+}
+
+.reminder-message {
+  margin: 0;
+  padding: 18px;
+  color: #718196;
+  font-size: 0.78rem;
+}
+
+.reminder-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0 18px 10px;
+  list-style: none;
+}
+
+.reminder-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #f1f4f7;
+}
+
+.reminder-card:last-child {
+  border-bottom: 0;
+}
+
+.reminder-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 10px;
+  color: #397ca6;
+  background: #edf6fc;
+}
+
+.reminder-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.reminder-copy strong {
+  color: #34465b;
+  font-size: 0.82rem;
+}
+
+.reminder-copy small {
+  color: #718196;
+  font-size: 0.71rem;
+}
+
+.reminder-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.reminder-actions .text-button,
+.reminder-actions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.reminder-missed {
+  color: #a44c48;
+}
+
+@media (max-width: 760px) {
+  .reminder-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .reminder-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}

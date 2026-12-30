@@ -1,0 +1,923 @@
+.dashboard-app-caregiver {
+  color: #20354a;
+  background: #f5f7fb;
+}
+
+.dashboard-app-caregiver .sidebar {
+  z-index: 4;
+  padding: 27px 18px 20px;
+  border: 0;
+  color: #e7f0f8;
+  background: #0f2942;
+}
+
+.dashboard-app-caregiver .sidebar-brand {
+  padding: 0 8px;
+}
+
+.dashboard-app-caregiver .brand {
+  color: #fff;
+}
+
+.dashboard-app-caregiver .brand-mark {
+  background: #347fe8;
+}
+
+.caregiver-sidebar-identity {
+  min-width: 0;
+  margin: 30px 3px 20px;
+  padding: 13px 11px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border: 1px solid rgba(206, 225, 242, 0.13);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.caregiver-sidebar-identity > span:last-child {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.caregiver-sidebar-identity strong {
+  overflow: hidden;
+  color: #fff;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caregiver-sidebar-identity small {
+  width: fit-content;
+  padding: 3px 8px;
+  border-radius: 20px;
+  color: #c9e2ff;
+  background: rgba(66, 143, 226, 0.2);
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.dashboard-app-caregiver .sidebar-nav {
+  gap: 6px;
+}
+
+.dashboard-app-caregiver .sidebar-link {
+  min-height: 45px;
+  border-radius: 10px;
+  color: #bdcddd;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.dashboard-app-caregiver .sidebar-link:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.dashboard-app-caregiver .sidebar-link-active,
+.dashboard-app-caregiver .sidebar-link-active:hover {
+  color: #fff;
+  background: #2879d0;
+  box-shadow: 0 5px 14px rgba(4, 17, 33, 0.18);
+}
+
+.dashboard-app-caregiver .sidebar-link-active svg {
+  stroke-width: 2.4;
+}
+
+.caregiver-sidebar-logout {
+  min-height: 45px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgba(206, 225, 242, 0.13);
+  border-radius: 10px;
+  color: #d7e4f0;
+  background: transparent;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-align: left;
+}
+
+.caregiver-sidebar-logout:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.dashboard-app-caregiver .dashboard-topbar {
+  height: 74px;
+  border-color: #e8edf4;
+  background: #fff;
+}
+
+.dashboard-app-caregiver .topbar-context {
+  color: #718198;
+}
+
+.dashboard-app-caregiver .topbar-context svg {
+  color: #438ce4;
+}
+
+.dashboard-app-caregiver .topbar-actions {
+  gap: 14px;
+}
+
+.dashboard-app-caregiver .notification-button {
+  color: #52677e;
+  background: #f5f8fc;
+}
+
+.dashboard-app-caregiver .notification-button:hover {
+  color: #286fc0;
+  background: #eaf3ff;
+}
+
+.dashboard-app-caregiver .notification-count {
+  background: #e57872;
+}
+
+.dashboard-app-caregiver .profile-menu-trigger {
+  color: #44566b;
+}
+
+.dashboard-app-caregiver .profile-menu-trigger:hover,
+.dashboard-app-caregiver .profile-menu-trigger[aria-expanded='true'] {
+  background: #f4f8fc;
+}
+
+.dashboard-app-caregiver .dashboard-main {
+  max-width: 1500px;
+  padding-top: 27px;
+}
+
+.caregiver-dashboard {
+  min-width: 0;
+}
+
+.caregiver-dashboard .page-heading {
+  margin-bottom: 22px;
+}
+
+.caregiver-dashboard .page-eyebrow {
+  color: #5485b5;
+}
+
+.caregiver-dashboard .page-heading h1 {
+  color: #20354a;
+}
+
+.caregiver-metrics-grid {
+  margin-bottom: 17px;
+}
+
+.caregiver-metrics-grid .metric-card {
+  min-height: 157px;
+  padding: 18px 19px;
+  border-color: transparent;
+}
+
+.caregiver-metrics-grid .metric-card:nth-child(1) {
+  background: #edf5ff;
+}
+
+.caregiver-metrics-grid .metric-card:nth-child(2) {
+  background: #edf8f2;
+}
+
+.caregiver-metrics-grid .metric-card:nth-child(3) {
+  background: #fff4e9;
+}
+
+.caregiver-metrics-grid .metric-card:nth-child(4) {
+  background: #f3f0fc;
+}
+
+.caregiver-medicine-scan {
+  color: #438ce4 !important;
+  font-size: 0.7rem !important;
+}
+
+.caregiver-dashboard-grid {
+  margin-bottom: 16px;
+  display: grid;
+  gap: 16px;
+}
+
+.caregiver-dashboard-grid-main {
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+}
+
+.caregiver-dashboard-grid-bottom {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.caregiver-dashboard .panel {
+  padding: 20px;
+  border-color: #e9eef5;
+  box-shadow: 0 3px 12px rgba(35, 67, 102, 0.025);
+}
+
+.caregiver-dashboard .panel-heading {
+  margin-bottom: 16px;
+}
+
+.caregiver-empty-state {
+  min-height: 90px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #8b9bad;
+  font-size: 0.77rem;
+  text-align: center;
+}
+
+.caregiver-empty-state svg {
+  color: #87a7c7;
+}
+
+.caregiver-empty-state strong {
+  color: #53677d;
+  font-size: 0.83rem;
+}
+
+.caregiver-empty-compact {
+  min-height: 135px;
+}
+
+.caregiver-patient-list {
+  display: grid;
+}
+
+.caregiver-assigned-patient {
+  min-width: 0;
+  padding: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border-top: 1px solid #eef2f6;
+}
+
+.caregiver-assigned-patient:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.caregiver-assigned-patient-selected .caregiver-patient-avatar {
+  box-shadow: 0 0 0 3px #dcecff;
+}
+
+.caregiver-patient-avatar {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #397bb8;
+  background: #eaf4fd;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.caregiver-assigned-patient-copy {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 3px;
+}
+
+.caregiver-assigned-patient-copy strong,
+.caregiver-detail-patient strong {
+  overflow: hidden;
+  color: #374b61;
+  font-size: 0.81rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caregiver-assigned-patient-copy > span {
+  color: #8797a9;
+  font-size: 0.7rem;
+}
+
+.caregiver-assigned-patient-copy small {
+  overflow: hidden;
+  color: #697f95;
+  font-size: 0.7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caregiver-view-button {
+  padding: 6px 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  border-radius: 7px;
+  color: #397dbb;
+  background: transparent;
+  font-size: 0.71rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.caregiver-view-button:hover {
+  background: #eef6ff;
+}
+
+.caregiver-adherence-content {
+  min-height: 206px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 4vw, 35px);
+}
+
+.caregiver-adherence-ring {
+  width: 164px;
+  height: 164px;
+  flex: 0 0 auto;
+  padding: 13px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.caregiver-adherence-ring-empty {
+  background: #eaf0f6;
+}
+
+.caregiver-adherence-ring > div {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.caregiver-adherence-ring strong {
+  color: #20354a;
+  font-family: 'Manrope', sans-serif;
+  font-size: 1.8rem;
+  letter-spacing: -0.06em;
+}
+
+.caregiver-adherence-ring span {
+  color: #8b9bad;
+  font-size: 0.69rem;
+}
+
+.caregiver-adherence-legend {
+  min-width: 150px;
+  display: grid;
+  gap: 15px;
+}
+
+.caregiver-adherence-legend > div {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: #72849a;
+  font-size: 0.72rem;
+}
+
+.caregiver-adherence-legend strong {
+  color: #40546b;
+  font-size: 0.76rem;
+}
+
+.caregiver-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.caregiver-legend-taken {
+  background: #51ad87;
+}
+
+.caregiver-legend-missed {
+  background: #e78378;
+}
+
+.caregiver-legend-pending {
+  background: #80a9d1;
+}
+
+.caregiver-schedule-panel {
+  margin-bottom: 16px;
+}
+
+.caregiver-schedule-toolbar {
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.caregiver-filter-tabs {
+  padding: 3px;
+  display: inline-flex;
+  gap: 2px;
+  border-radius: 8px;
+  background: #f2f6fa;
+}
+
+.caregiver-filter-tabs button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  color: #7d8fa3;
+  background: transparent;
+  font-size: 0.69rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.caregiver-filter-tabs button:hover {
+  color: #3d78b2;
+}
+
+.caregiver-filter-tabs button.caregiver-filter-active {
+  color: #3378bd;
+  background: #fff;
+  box-shadow: 0 1px 5px rgba(40, 78, 118, 0.1);
+}
+
+.caregiver-schedule-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #8494a7;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.caregiver-dose-list {
+  display: grid;
+}
+
+.caregiver-dose-row {
+  min-height: 65px;
+  display: grid;
+  grid-template-columns: 36px minmax(150px, 1fr) minmax(100px, auto) auto;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #eef2f6;
+}
+
+.caregiver-dose-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: #568ac2;
+  background: #eef5fc;
+}
+
+.caregiver-dose-details {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.caregiver-dose-details > strong {
+  overflow: hidden;
+  color: #3a4e63;
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caregiver-dose-details > span,
+.caregiver-dose-details > button {
+  color: #8999aa;
+  font-size: 0.68rem;
+}
+
+.caregiver-inline-link {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  color: #4c83b6 !important;
+  background: transparent;
+  font-weight: 650;
+  text-align: left;
+}
+
+.caregiver-inline-link:hover {
+  text-decoration: underline;
+}
+
+.caregiver-dose-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #71849a;
+  font-size: 0.71rem;
+  white-space: nowrap;
+}
+
+.caregiver-alert-list {
+  position: relative;
+  display: grid;
+}
+
+.caregiver-anchor {
+  position: absolute;
+  top: -12px;
+}
+
+.caregiver-alert-row {
+  min-width: 0;
+  min-height: 62px;
+  padding: 9px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid #eef2f6;
+}
+
+.caregiver-alert-row:first-of-type {
+  border-top: 0;
+}
+
+.caregiver-alert-icon {
+  width: 31px;
+  height: 31px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+}
+
+.caregiver-alert-missed .caregiver-alert-icon {
+  color: #c67464;
+  background: #fff1ed;
+}
+
+.caregiver-alert-refill .caregiver-alert-icon {
+  color: #a67643;
+  background: #fff4e8;
+}
+
+.caregiver-alert-row > div {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+
+.caregiver-alert-row strong {
+  overflow: hidden;
+  color: #405368;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caregiver-alert-row > div > span {
+  overflow: hidden;
+  color: #8999aa;
+  font-size: 0.67rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caregiver-stock-assumption {
+  margin: 10px 0 0;
+  color: #96a3b1;
+  font-size: 0.65rem;
+  line-height: 1.45;
+}
+
+.caregiver-detail-patient {
+  padding: 0 0 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.caregiver-detail-patient > div {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+
+.caregiver-detail-patient > div > span {
+  color: #8999aa;
+  font-size: 0.68rem;
+}
+
+.caregiver-detail-group {
+  margin-top: 14px;
+}
+
+.caregiver-detail-group h3 {
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #586d82;
+  font-size: 0.72rem;
+}
+
+.caregiver-detail-group h3 svg {
+  color: #6895c2;
+}
+
+.caregiver-detail-row {
+  min-width: 0;
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 11px;
+  border-top: 1px solid #f1f4f7;
+}
+
+.caregiver-detail-row > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.caregiver-detail-row strong {
+  overflow: hidden;
+  color: #475b70;
+  font-size: 0.71rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caregiver-detail-row > div > span,
+.caregiver-stock-label,
+.caregiver-schedule-times {
+  color: #8b9bad;
+  font-size: 0.65rem;
+}
+
+.caregiver-stock-label {
+  flex: 0 0 auto;
+  text-align: right;
+}
+
+.caregiver-stock-low {
+  color: #b97848;
+  font-weight: 700;
+}
+
+.caregiver-schedule-times {
+  max-width: 44%;
+  text-align: right;
+}
+
+.caregiver-detail-empty {
+  margin: 0;
+  padding: 9px 0;
+  color: #94a1af;
+  font-size: 0.69rem;
+}
+
+.caregiver-profile-link {
+  width: fit-content;
+  margin-top: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #397dbb;
+  font-size: 0.71rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.caregiver-profile-link:hover {
+  text-decoration: underline;
+}
+
+.caregiver-settings {
+  margin-top: 8px;
+  padding: 16px 19px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  border: 1px solid #e8edf4;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.caregiver-settings h2 {
+  margin: 0 0 4px;
+  color: #405368;
+  font-size: 0.82rem;
+}
+
+.caregiver-settings p {
+  margin: 0;
+  color: #8b9bad;
+  font-size: 0.69rem;
+}
+
+.caregiver-access-note {
+  margin: 12px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8a9bac;
+  font-size: 0.68rem;
+}
+
+.caregiver-access-note svg {
+  color: #4f9a7a;
+}
+
+.caregiver-dashboard-error {
+  margin-bottom: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.caregiver-dashboard-error .notice {
+  flex: 1;
+  margin: 0;
+}
+
+.caregiver-retry-button {
+  flex: 0 0 auto;
+}
+
+.dashboard-app-caregiver .dashboard-footer {
+  color: #94a3b2;
+}
+
+@media (max-width: 1100px) {
+  .caregiver-dashboard-grid-main {
+    grid-template-columns: minmax(0, 1fr) minmax(270px, 0.88fr);
+  }
+
+  .caregiver-dashboard .dashboard-main {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+}
+
+@media (max-width: 850px) {
+  .dashboard-app-caregiver .caregiver-sidebar-identity {
+    display: none;
+  }
+
+  .dashboard-app-caregiver .sidebar {
+    padding: 13px 18px 11px;
+  }
+
+  .dashboard-app-caregiver .sidebar-nav {
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+  }
+
+  .dashboard-app-caregiver .sidebar-link {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 0.77rem;
+  }
+
+  .dashboard-app-caregiver .caregiver-sidebar-logout {
+    display: none;
+  }
+
+  .dashboard-app-caregiver .dashboard-topbar {
+    height: 58px;
+    padding: 0 19px;
+  }
+
+  .dashboard-app-caregiver .dashboard-main {
+    min-height: calc(100vh - 110px);
+    padding: 18px 19px 0;
+  }
+
+  .caregiver-dashboard-grid-main,
+  .caregiver-dashboard-grid-bottom {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1000px) {
+  .caregiver-dashboard-grid-main {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .caregiver-dashboard .page-heading {
+    align-items: flex-start;
+  }
+
+  .caregiver-metrics-grid .metric-card {
+    min-height: 140px;
+    padding: 14px;
+  }
+
+  .caregiver-schedule-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .caregiver-dose-row {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 9px 0;
+  }
+
+  .caregiver-dose-time {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .caregiver-dose-row .status-badge {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+
+  .caregiver-adherence-content {
+    min-height: 180px;
+    gap: 18px;
+  }
+
+  .caregiver-adherence-ring {
+    width: 140px;
+    height: 140px;
+  }
+
+  .caregiver-adherence-legend {
+    min-width: 125px;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .dashboard-app-caregiver .dashboard-main {
+    padding-right: 13px;
+    padding-left: 13px;
+  }
+
+  .caregiver-dashboard .panel {
+    padding: 15px;
+  }
+
+  .caregiver-assigned-patient {
+    gap: 8px;
+  }
+
+  .caregiver-patient-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 0.65rem;
+  }
+
+  .caregiver-view-button {
+    padding: 5px 2px;
+  }
+
+  .caregiver-adherence-content {
+    gap: 12px;
+  }
+
+  .caregiver-adherence-ring {
+    width: 122px;
+    height: 122px;
+    padding: 10px;
+  }
+
+  .caregiver-adherence-ring strong {
+    font-size: 1.5rem;
+  }
+
+  .caregiver-adherence-legend {
+    min-width: 110px;
+  }
+}
+
+.caregiver-stock-depletion {
+  margin-left: auto;
+  text-align: right;
+}

@@ -1,0 +1,60 @@
+.fcm-registration {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border: 1px solid #e5edf3;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.fcm-registration-icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 10px;
+  color: #397c67;
+  background: #e8f5ef;
+}
+
+.fcm-registration-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.fcm-registration-copy strong {
+  color: #34465b;
+  font-size: 0.79rem;
+}
+
+.fcm-registration-copy p {
+  margin: 3px 0 0;
+  color: #718196;
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.fcm-foreground-message {
+  display: block;
+  margin-top: 5px;
+  color: #397c67;
+  font-size: 0.7rem;
+}
+
+@media (max-width: 620px) {
+  .fcm-registration {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .fcm-registration-copy {
+    flex-basis: calc(100% - 50px);
+  }
+
+  .fcm-registration .button {
+    margin-left: 48px;
+  }
+}

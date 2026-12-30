@@ -1,0 +1,127 @@
+.patient-condition-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 0.6fr);
+  gap: 12px;
+  padding: 18px;
+  border-bottom: 1px solid #f1f4f7;
+}
+
+.patient-condition-form label {
+  display: grid;
+  gap: 6px;
+  color: #596a7e;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.patient-condition-form input,
+.patient-condition-form textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid #dfe7ef;
+  border-radius: 8px;
+  color: #34465b;
+  background: #fff;
+  font: inherit;
+}
+
+.patient-condition-form input:focus,
+.patient-condition-form textarea:focus {
+  border-color: #73a9dc;
+  outline: 3px solid #e7f2fc;
+}
+
+.patient-condition-details {
+  grid-column: 1 / -1;
+}
+
+.patient-condition-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  grid-column: 1 / -1;
+}
+
+.patient-condition-list {
+  margin: 0;
+  padding: 0 18px;
+  list-style: none;
+}
+
+.patient-condition-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 0;
+  border-bottom: 1px solid #f1f4f7;
+}
+
+.patient-condition-item:last-child {
+  border-bottom: 0;
+}
+
+.patient-condition-item > div:first-child {
+  min-width: 0;
+}
+
+.patient-condition-item strong {
+  color: #34465b;
+  font-size: 0.8rem;
+}
+
+.patient-condition-item small {
+  display: block;
+  margin-top: 4px;
+  color: #8290a1;
+  font-size: 0.68rem;
+}
+
+.patient-condition-item p {
+  margin: 7px 0 0;
+  color: #718196;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.patient-condition-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.patient-condition-item-actions .text-button {
+  padding: 4px 0;
+  font-size: 0.7rem;
+}
+
+.patient-condition-delete {
+  color: #a44c48;
+}
+
+.patient-condition-empty {
+  padding: 14px 18px;
+  color: #718196;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 640px) {
+  .patient-condition-form {
+    grid-template-columns: 1fr;
+  }
+
+  .patient-condition-details,
+  .patient-condition-actions {
+    grid-column: auto;
+  }
+
+  .patient-condition-item {
+    flex-direction: column;
+  }
+
+  .patient-condition-item-actions {
+    justify-content: flex-start;
+  }
+}

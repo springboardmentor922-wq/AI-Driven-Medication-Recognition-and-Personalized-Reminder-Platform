@@ -1,0 +1,116 @@
+.admin-management-grid {
+  align-items: start;
+}
+
+.admin-account-cell {
+  display: grid;
+  gap: 3px;
+}
+
+.admin-account-cell strong {
+  color: #34465b;
+  font-size: 0.76rem;
+}
+
+.admin-account-cell small,
+.admin-assignment-row small {
+  color: #8290a1;
+  font-size: 0.68rem;
+}
+
+.admin-account-edit {
+  display: grid;
+  min-width: 190px;
+  gap: 6px;
+}
+
+.admin-account-edit input {
+  width: 100%;
+  min-width: 150px;
+  padding: 7px 8px;
+  border: 1px solid #dfe7ef;
+  border-radius: 7px;
+  color: #34465b;
+  font: inherit;
+  font-size: 0.72rem;
+}
+
+.admin-account-edit-actions,
+.admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-row-actions .button {
+  white-space: nowrap;
+}
+
+.admin-empty {
+  padding: 14px;
+  color: #718196;
+  font-size: 0.8rem;
+}
+
+.admin-assignment-form {
+  display: grid;
+  gap: 14px;
+  padding: 4px 18px 18px;
+}
+
+.admin-assignment-form label {
+  display: grid;
+  gap: 7px;
+  color: #596a7e;
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+
+.admin-assignment-form select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 11px;
+  border: 1px solid #dfe7ef;
+  border-radius: 9px;
+  color: #34465b;
+  background: #fff;
+  font: inherit;
+}
+
+.admin-assignment-form select:focus {
+  border-color: #73a9dc;
+  outline: 3px solid #e7f2fc;
+}
+
+.admin-assignment-form .button {
+  justify-self: start;
+}
+
+.admin-assignment-list {
+  padding: 0 18px 8px;
+}
+
+.admin-assignment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #f1f4f7;
+}
+
+.admin-assignment-row > span {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-assignment-row strong {
+  color: #34465b;
+  font-size: 0.75rem;
+}
+
+.admin-remove-button {
+  flex: 0 0 auto;
+  color: #a44c48;
+}

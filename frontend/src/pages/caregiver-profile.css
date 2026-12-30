@@ -1,0 +1,47 @@
+.caregiver-assigned-profile-panel {
+  margin-top: 20px;
+}
+
+.caregiver-assigned-patients {
+  margin: 0;
+  padding: 0 18px;
+  list-style: none;
+}
+
+.caregiver-assigned-patients li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid #f1f4f7;
+  color: #718196;
+  font-size: 0.74rem;
+}
+
+.caregiver-assigned-patients li:last-child {
+  border-bottom: 0;
+}
+
+.caregiver-assigned-patients li > span:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.caregiver-assigned-patients strong {
+  color: #34465b;
+  font-size: 0.78rem;
+}
+
+.caregiver-assigned-patients small {
+  color: #8290a1;
+  font-size: 0.68rem;
+}
+
+@media (max-width: 520px) {
+  .caregiver-assigned-patients li {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+}
