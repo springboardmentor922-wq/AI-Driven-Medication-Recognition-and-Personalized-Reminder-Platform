@@ -1,0 +1,25 @@
+PillSync - how to run (Windows)
+
+1. Install once (skip if already installed):
+   - Python 3.11 or newer  (python.org)  -> tick "Add Python to PATH"
+   - Node.js LTS           (nodejs.org)
+2. Unzip this folder anywhere.
+3. Double-click  RUN-PILLSYNC.bat
+   The first run installs everything (a few minutes), then opens the website.
+   Later runs start in seconds.
+
+Website:  http://localhost:5173
+Admin:    admin@pillsync.com  /  Admin@12345
+Data is stored in backend\pillsync.db (no database to install).
+
+Optional extras
+- Scan prescriptions with the server reader: install Tesseract from
+  https://github.com/UB-Mannheim/tesseract/wiki (default folder). Without it, scanning
+  still works: the browser reads the image itself (needs internet the first time).
+- Email alerts: open backend\.env, fill SMTP_HOST=smtp.gmail.com, SMTP_USER, SMTP_PASSWORD
+  (a Gmail App Password), SMTP_FROM, save, and restart. Then press "Send test" on the Alerts page.
+- Phone push (Firebase): optional. Browser pop-ups and email already work without it.
+- Keep using your old PostgreSQL data: copy your old backend\.env over backend\.env
+  (it contains your DATABASE_URL).
+
+To stop: close the two black windows.

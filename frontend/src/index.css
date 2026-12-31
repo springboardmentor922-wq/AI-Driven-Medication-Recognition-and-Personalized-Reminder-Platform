@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --color-brand: #0f766e;
+  --color-brand-dark: #115e59;
+  --color-brand-soft: #e3f4f1;
+  --color-brand-ink: #0b5d56;
+  --color-ink: #1b1740;
+  --color-muted: #55527a;
+  --color-line: #e4e0f5;
+  --color-field: #c4bfe3;
+  --color-canvas: #f6f4ff;
+}
+
+body {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  background:
+    radial-gradient(900px 500px at 100% -10%, #ffe4ec 0%, transparent 60%),
+    radial-gradient(800px 500px at 0% 110%, #d9f5ee 0%, transparent 60%),
+    radial-gradient(700px 400px at 60% 40%, #ece8ff 0%, transparent 70%),
+    #f6f4ff;
+  background-attachment: fixed;
+}
+
+@keyframes floaty { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+.floaty { animation: floaty 5s ease-in-out infinite; }
