@@ -322,28 +322,29 @@ This section documents the development journey of PillSync, from the initial pro
 The following screenshots showcase the actual PillSync application interface and its major modules.
 
 ### 1. Login and Registration
-![PillSync Login](frontend/public/screenshots/login.png)
+![PillSync Login](frontend/public/login.png)
 
 ### 2. Patient Dashboard
-![Patient Dashboard](frontend/public/screenshots/patient-dashboard.png)
+![Patient Dashboard](frontend/public/patient-dashboard.png)
 
 ### 3. Medication Management
-![Medication Management](frontend/public/screenshots/medication-management.png)
+![Medication Management](frontend/public/medication-management.png)
 
 ### 4. Medication Schedule
-![Medication Schedule](frontend/public/screenshots/medication-schedule.png)
+![Medication Schedule](frontend/public/medication-schedule.png)
 
 ### 5. Medication History
-![Medication History](frontend/public/screenshots/medication-history.png)
+![Medication History](frontend/public/medication-history.png)
 
 ### 6. Adherence Analytics
-![Adherence Analytics](frontend/public/screenshots/adherence-analytics.png)
+![Adherence Analytics](frontend/public/adherence-analytics.png)
 
 ### 7. Caregiver Dashboard
-![Caregiver Dashboard](frontend/public/screenshots/caregiver-dashboard.png)
+![Caregiver Dashboard](frontend/public/caregiver-dashboard.png)
 
 ### 8. Admin Dashboard
-![Admin Dashboard](frontend/public/screenshots/admin-dashboard.png)
+![Admin Dashboard](frontend/public/admin-dashboard.png)
+
 ---
 
 ## 💻 Local Installation and Setup
