@@ -9,18 +9,14 @@ from sqlalchemy.orm import Session
 
 from . import models, schemas, auth, reminders
 from .database import engine, get_db
+import asyncio
+import base64
 import io
+import json
 import os
 import re
-import spacy
-from PIL import Image, ImageOps, ImageEnhance
+from PIL import Image, ImageOps
 from fastapi import UploadFile, File
-import pytesseract
-
-pytesseract.pytesseract.tesseract_cmd = os.getenv(
-    "TESSERACT_CMD",
-    "tesseract"
-)
 
 NEW_MED_COLUMNS = {
     "durationDays": (Column(Integer, nullable=True), "INTEGER"),
@@ -200,7 +196,7 @@ def _normalize_schedules(med: MedicationCreate) -> list[MedicationScheduleInput]
 # ---------------------------------------------------------------------------
 @app.get("/")
 def read_root():
-    return {"message": "PillSync Backend is running!"}
+    return {"message": "PillSync Backend is running!", "ocr_version": 6, "ai_reader": bool(os.getenv("GEMINI_API_KEY"))}
 
 
 @app.post("/register", response_model=schemas.UserResponse, status_code=status.HTTP_201_CREATED)
@@ -1006,212 +1002,412 @@ def delete_medication(
 # ---------------------------------------------------------------------------
 # Prescription OCR
 # ---------------------------------------------------------------------------
-try:
-    nlp = spacy.load("en_core_web_sm")
-except OSError:
-    nlp = spacy.blank("en")
-    nlp.add_pipe("sentencizer")
-
-
 FORM_WORDS = [
-    ("Syrup", r"syp|syr|syrup|susp|suspension"), ("Ointment", r"oint|ointment|cream|gel|lotion"),
-    ("Drops", r"drops?|gtt"), ("Injection", r"inj|injection"), ("Inhaler", r"inhaler|puffs?|rotacaps?"),
-    ("Capsule", r"cap|caps|capsule"), ("Tablet", r"tab|tabs|tablet|t\."),
+    ("Syrup", r"syp|syr|syrup|susp|suspension|solution|elix(?:ir)?"),
+    ("Ointment", r"oint|ointment|cream|gel|lotion|paste"),
+    ("Drops", r"drops?|gtt|eye\s*drops?|ear\s*drops?|nasal\s*drops?"),
+    ("Injection", r"inj|injection|vial|ampoule|prefilled"),
+    ("Inhaler", r"inhaler|puffs?|rotacaps?|mdi|dpi"),
+    ("Capsule", r"cap|caps|capsule|softgel"),
+    ("Tablet", r"tab|tabs|tablet|dispersible|sr|er|xr|od\s*tab|t\."),
 ]
-STRENGTH = r"\b\d+(?:\.\d+)?\s*(?:mg|mcg|gm|g|ml|iu|%)(?!\w)(?:\s*/\s*\d*\s*ml)?"
+
+UNIT_PATTERN = r"(?:mgs|mg|mcg|µg|ug|gm|g|ml|iu|%|meq|mmol)"
+STRENGTH_PATTERN = re.compile(
+    rf"\b\d+(?:\.\d+)?(?:\s*/\s*\d+(?:\.\d+)?)?\s*{UNIT_PATTERN}(?![a-z])"
+    rf"(?:\s*/\s*\d*(?:\.\d+)?\s*ml\b)?",
+    re.IGNORECASE,
+)
+REGIMEN = re.compile(r"(?<![\d-])(?:[012]|0\.5)(?:\s*[-–]\s*(?:[012]|0\.5)){2,3}(?![\d-])")
+# "Dolo 650" -> 650 (a strength written without a unit)
+BARE_STRENGTH = re.compile(
+    r"[A-Za-z]{3,}[ -]+(\d{2,4})(?![\d./])(?!\s*(?:days?|weeks?|months?)\b)"
+)
+
+PREFIX = (
+    r"^(?:rx\b[:.\-\s]*)?"
+    r"(?:\d{1,2}\s*[.)\]]\s*)?"
+    r"(?:tablets?|tabs?|tb|capsules?|caps?|syrup|syp|syr|susp|suspension|"
+    r"injection|inj|ointment|oint|cream|gel|lotion|drops?|inhaler|t(?=[.\s]))"
+    r"(?![a-z])[.:\-]?\s*"
+)
+
+NAME_END = re.compile(
+    rf"(?:\s*[\(\[\|,;:]|\s+-\s+|\b\d+(?:\.\d+)?\s*{UNIT_PATTERN}(?![a-z])|"
+    rf"\b[0-4½](?:\s*-\s*[0-4½]){{1,3}}\b|"
+    rf"\b(?:od|bd|bid|tds|tid|qid|hs|sos|stat|once|twice|thrice|daily|"
+    rf"after|before|with|for|morning|afternoon|evening|night|x\s*\d+)\b)",
+    re.IGNORECASE,
+)
+
+NOT_MEDICINE = re.compile(
+    r"\b(?:dr\.?|doctor|patient|name|age|sex|gender|date|hospital|clinic|"
+    r"phone|mob|address|diagnosis|bp|pulse|temp|weight|wt|reg\.?|signature|"
+    r"review|advice|follow\s*up|pharmacy|gst|invoice)\b",
+    re.IGNORECASE,
+)
 
 
-PREFIX = r"^(?:tablets?|tabs?|tb|capsules?|caps?|syrup|syp|syr|susp|suspension|injection|inj|ointment|oint|cream|gel|lotion|drops?|inhaler|t(?=[.\s]))(?![a-z])[.:\-]?\s*"
-# the name ends where strength, dose, timing or food advice begins
-NAME_END = (r"\s*(?:[(\[|,;:]|\s-\s|\b\d+(?:\.\d+)?\s*(?:mg|mcg|gm|g|ml|iu|%)(?!\w)|\b[01½]\s*-\s*[01½]|"
-            r"\b\d+\s*(?:tabs?|caps?|drops?|puffs?|tsp)\b|\b(?:od|bd|bid|tds|tid|qid|hs|sos|stat|once|twice|thrice|daily|"
-            r"after|before|with|for|at night|morning|night|x\s*\d)\b|\s\d+(?:\.\d+)?(?=\s|$))")
-NOT_MEDICINE = r"\b(?:dr|doctor|patient|name|age|sex|date|hospital|clinic|phone|mob|address|diagnosis|bp|weight|wt|reg|signature|review|advice)\b"
+def _normalize_ocr_text(text: str) -> str:
+    # handwritten "Syp" is often read as gyp / sgp / 5yp
+    text = re.sub(r"^\W*(?:gyp|sgp|5yp|syр)\b", "Syp", text.strip(), flags=re.IGNORECASE)
+    text = text.replace("µ", "u").replace("μ", "u").replace("½", "0.5")
+    text = re.sub(r"(?<=\d)\s*,\s*(?=\d)", ".", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
-def clean_medicine_name(line):
-    name = re.sub(PREFIX, "", line, flags=re.I)
-    name = re.split(NAME_END, name, maxsplit=1, flags=re.I)[0]
-    name = re.sub(r"\b(?:tablets?|tabs?|capsules?|caps?|syrup|ointment|cream|gel|drops|injection)\b.*$", "", name, flags=re.I)
-    return name.strip(" .-*_/")
+def clean_medicine_name(line: str) -> str:
+    cleaned = re.sub(PREFIX, "", line.strip(), flags=re.IGNORECASE)
+    cleaned = NAME_END.split(cleaned, maxsplit=1)[0]
+    return re.sub(r"\b\d+(?:\.\d+)?\s*$", "", cleaned).strip(" .-*_/;:,")
 
 
-def extract_medicine_details(lines):
+def _extract_strengths(text: str, form: Optional[str]) -> list[str]:
+    result = []
+    for match in STRENGTH_PATTERN.finditer(text):
+        item = match.group(0).strip()
+        # A plain "5 ml" on a tablet line is not a strength
+        only_ml = re.fullmatch(r"[\d.\s/]+ml", item, re.IGNORECASE)
+        if only_ml and form not in {"Syrup", "Drops", "Injection"}:
+            continue
+        # "650MG" / "650mg" -> "650 mg"
+        item = re.sub(r"(?<=\d)\s*(?=[a-zµ])", " ", item, flags=re.IGNORECASE)
+        result.append(item.lower())
+    return [r for r in result if not re.fullmatch(r"[\d.\s]+ml", r)]
+
+
+def _parse_slots(raw: str) -> list[str]:
+    regimen = REGIMEN.search(raw)
+    if regimen:
+        values = re.split(r"\s*[-–]\s*", regimen.group(0))
+        labels = ("Morning", "Noon", "Night", "Bedtime")
+        slots = [label for label, v in zip(labels, values) if float(v) > 0]
+        if slots:
+            return slots
+
+    words = [("Morning", "morning"), ("Noon", "aft(?:ernoon)?|noon"), ("Evening", "eve(?:ning)?"), ("Night", "night")]
+    written = [slot for slot, p in words if re.search(rf"(?<![\d/])(?:1/2|[1-9])\s*(?:{p})\b", raw, re.IGNORECASE)]
+    if written:
+        return written
+
+    codes = [
+        (r"\bq6h\b", ["Morning", "Noon", "Evening", "Night"]),
+        (r"\bq8h\b", ["Morning", "Noon", "Night"]),
+        (r"\bqid\b", ["Morning", "Noon", "Evening", "Night"]),
+        (r"\b(?:tds|tid|thrice|3\s*times)\b", ["Morning", "Noon", "Night"]),
+        (r"\b(?:bd|bid|twice|2\s*times)\b", ["Morning", "Night"]),
+        (r"\b(?:hs|bedtime|at\s*night)\b", ["Night"]),
+        (r"\b(?:od|once|daily)\b", ["Morning"]),
+    ]
+    for pattern, slots in codes:
+        if re.search(pattern, raw, re.IGNORECASE):
+            return slots
+    return []
+
+
+def _parse_duration_days(raw: str) -> Optional[int]:
+    match = re.search(
+        r"(?:(?:for|x|\b)\s*)(\d{1,3})\s*(days?|d|weeks?|wks?|months?|mos?)\b",
+        raw,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    qty, unit = int(match.group(1)), match.group(2).lower()
+    if unit.startswith("w"):
+        return qty * 7
+    if unit.startswith("m"):
+        return qty * 30
+    return qty
+
+
+NOT_A_NAME = re.compile(
+    r"^(?:after|before|with|without|for|take|apply|use|wash|avoid|continue|if|at|on|in|"
+    r"once|twice|thrice|daily|weekly|monthly|alternate|q\d|morning|noon|afternoon|evening|night|empty|then|and|"
+    r"sos|stat|od|bd|bid|tds|tid|qid|hs|days?|weeks?|months?|acne|fever|pain|cough|cold)\b",
+    re.IGNORECASE,
+)
+FREQUENCY = re.compile(r"\b(?:od|bd|bid|tds|tid|qid|hs|sos|q\d{1,2}h)\b", re.IGNORECASE)
+
+
+def extract_medicine_details(lines: list[str]) -> list[dict]:
     found, current = [], None
-    for line in lines:
-        text_ = re.sub(r"\s+", " ", line).strip()
-        body = re.sub(r"^[\W_]*(?:\d{1,2}\s*[.)\]]\s*|rx\b\s*[:.]?\s*)?", "", text_, flags=re.I)
-        form = next((f for f, p in FORM_WORDS if re.search(rf"(?<![a-z])(?:{p})(?![a-z])", body, re.I)), None)
-        starts = re.match(PREFIX, body, re.I)
-        strength = re.search(STRENGTH, body, re.I)
-        dose_line = re.match(r"(?:take|apply|after|before|[\d½]\s*-|\d+\s*(?:ml|drops?|tabs?)\b)", body, re.I)
-        name = clean_medicine_name(body)
-        header = not starts and re.search(NOT_MEDICINE, body, re.I)
-        if (starts or strength or form) and not dose_line and not header and re.search(r"[a-z]{3}", name, re.I):
-            number = re.search(re.escape(clean_medicine_name(body)) + r"\s*\(?(\d+(?:\.\d+)?)(?![\d-])", body, re.I)  # "Dolo 650"
-            current = {"medicine_name": name.title() if name.isupper() else name,
-                       "strength": strength.group(0) if strength else (number[1] if number else ""),
-                       "form": form or "Tablet", "raw": [body], "requires_review": True}
+
+    for raw_line in lines:
+        line = _normalize_ocr_text(raw_line)
+        if not line:
+            continue
+
+        body = re.sub(r"^[\W_]*(?:\d{1,2}\s*[.)\]]\s*|rx\b\s*[:.]?\s*)?", "", line, flags=re.IGNORECASE)
+        form = next(
+            (f for f, p in FORM_WORDS if re.search(rf"(?<![a-z])(?:{p})(?![a-z])", body, re.IGNORECASE)),
+            None,
+        )
+        prefix = re.match(PREFIX, line, re.IGNORECASE)
+        starts_with_prefix = bool(prefix)
+        if prefix:
+            word = re.findall(r"[a-z]+", prefix.group(0).lower())[-1]
+            form = next((f for f, p in FORM_WORDS if re.fullmatch(p, word)), "Tablet" if word in ("t", "tb", "tablets") else "Capsule" if word == "capsules" else form)
+        has_regimen = bool(REGIMEN.search(body))
+        strengths = _extract_strengths(body, form)
+        name = clean_medicine_name(re.split(r"\s+\d+(?:\.\d+)?\s*ml\b|\s+(?=(?:1/2|\d)\s+(?:morning|night))", body, flags=re.IGNORECASE)[0])
+        is_header = (
+            not starts_with_prefix and not has_regimen and not strengths
+            and bool(NOT_MEDICINE.search(body))
+        )
+        is_dose_only = bool(re.match(
+            r"^(?:take|apply|inhale|instill|after|before|with|for|x\s*\d|\d+\s*(?:ml|drops?|tabs?|caps?|puffs?)\b)",
+            body,
+            re.IGNORECASE,
+        ))
+
+        if not strengths and (starts_with_prefix or has_regimen or FREQUENCY.search(body)) and not is_dose_only:
+            bare = re.search(
+                re.escape(name) + r"[ -]+(\d{2,4})(?![\d./])(?!\s*(?:days?|weeks?|months?|ml)\b)", body, re.IGNORECASE
+            ) if name else None
+            if bare:
+                strengths = [bare.group(1)]
+
+        if not strengths and starts_with_prefix:
+            ratio = re.search(r"\(\s*(\d+(?:\.\d+)?\s*/\s*\d+)\s*\)", body)
+            if ratio:
+                strengths = [ratio.group(1).replace(" ", "")]
+
+        looks_like_med = (
+            not is_header
+            and not is_dose_only
+            and bool(re.search(r"[a-z]{3}", name, re.IGNORECASE))
+            and not NOT_A_NAME.match(name)
+            and (starts_with_prefix or has_regimen or bool(strengths) or bool(FREQUENCY.search(body)))
+        )
+
+        if looks_like_med:
+            current = {
+                "medicine_name": name.title() if name.isupper() else name,
+                "strengths": strengths,
+                "form": form or "",
+                "raw": [body],
+                "requires_review": True,
+            }
             found.append(current)
-        elif current and len(current["raw"]) < 3 and not header:
-            current["raw"].append(text_)
+        elif current and not is_header and len(current["raw"]) < 4:
+            if is_dose_only or has_regimen or re.search(
+                r"\b(?:od|bd|bid|tds|tid|qid|hs|sos|days?|weeks?|months?|meals?|food|daily|night|morning)\b",
+                body, re.IGNORECASE,
+            ):
+                current["raw"].append(body)
+                if not current["strengths"]:
+                    current["strengths"] = _extract_strengths(body, current["form"])
 
     for med in found:
         raw = " ".join(med.pop("raw"))
-        slots = []
-        pattern = re.search(r"(?<![\d-])([01½])\s*-\s*([01½])\s*-\s*([01½])(?![\d-])", raw)
-        if pattern:
-            slots = [s for s, v in zip(("Morning", "Noon", "Night"), pattern.groups()) if v != "0"]
-        else:
-            for code, value in ((r"tds|tid|thrice", ["Morning", "Noon", "Night"]), (r"bd|bid|twice", ["Morning", "Night"]),
-                                (r"hs|at night|bedtime", ["Night"]), (r"od|once", ["Morning"])):
-                if re.search(rf"\b(?:{code})\b", raw, re.I):
-                    slots = value
-                    break
-        span = re.search(r"(?:\bx|\bfor)\s*(\d+)\s*(day|week|month)", raw, re.I)
-        med["slots"] = slots
-        med["duration_days"] = int(span[1]) * {"day": 1, "week": 7, "month": 30}[span[2].lower()] if span else None
-        med["instructions"] = [m.group(0) for m in re.finditer(r"(?:after|before|with) (?:food|meals?|breakfast|lunch|dinner)|empty stomach|[01½]-[01½]-[01½]|\b(?:od|bd|tds|hs|sos)\b", raw, re.I)]
+        med["strength"] = " / ".join(med["strengths"])
+        med["unit_missing"] = bool(med["strength"]) and not re.search(r"[a-z%]", med["strength"])
+        med["slots"] = _parse_slots(raw)
+        med["duration_days"] = _parse_duration_days(raw)
+        med["instructions"] = sorted({
+            m.group(0).strip()
+            for m in re.finditer(
+                r"(?:after|before|with)\s+(?:food|meals?|breakfast|lunch|dinner)|"
+                r"empty\s+stomach|\d+(?:\.\d+)?\s*ml\b|\bq\d{1,2}h\b|\b(?:od|bd|bid|tds|tid|qid|hs|sos|stat)\b",
+                raw,
+                re.IGNORECASE,
+            )
+        })
+        med["raw_text"] = raw
+
     return found
 
 
 def group_ocr_words_into_lines(ocr_words):
-    left_column = []
-    right_column = []
+    """Rebuild rows from word boxes, without splitting the page into columns."""
+    if not ocr_words:
+        return {"left_column": [], "right_column": []}
 
-    for word in ocr_words:
-        if word["x"] < 900:
-            left_column.append(word)
+    heights = sorted(w["height"] for w in ocr_words if w["height"] > 0)
+    tolerance = 0.6 * (heights[len(heights) // 2] if heights else 30)
+
+    def centre(word):
+        return word["y"] + word["height"] / 2
+
+    rows = []
+    for word in sorted(ocr_words, key=lambda w: w["x"]):
+        best = min(rows, key=lambda r: abs(centre(r[-1]) - centre(word)), default=None)
+        if best and abs(centre(best[-1]) - centre(word)) <= tolerance:
+            best.append(word)
         else:
-            right_column.append(word)
+            rows.append([word])
 
-    def make_lines(words):
-        grouped_lines = []
-        for word in sorted(words, key=lambda item: item["y"]):
-            matched_line = next((line for line in grouped_lines if abs(line["y"] - word["y"]) <= 20), None)
-            if matched_line:
-                matched_line["words"].append(word)
-            else:
-                grouped_lines.append({"y": word["y"], "words": [word]})
-
-        result = []
-        for line in grouped_lines:
-            sorted_words = sorted(line["words"], key=lambda item: item["x"])
-            result.append({
-                "y": line["y"],
-                "x": min(w["x"] for w in sorted_words),
-                "text": " ".join(w["text"] for w in sorted_words)
-            })
-        return result
-
-    return {"left_column": make_lines(left_column), "right_column": make_lines(right_column)}
+    rows.sort(key=lambda r: sum(centre(w) for w in r) / len(r))
+    lines = [
+        {"y": min(w["y"] for w in r), "x": r[0]["x"], "text": " ".join(w["text"] for w in r)}
+        for r in rows
+    ]
+    return {"left_column": lines, "right_column": []}
 
 
 def extract_instruction_candidates(ocr_text):
-    lines = [line.strip() for line in ocr_text.splitlines() if line.strip()]
-    instruction_keywords = [
-        "daily", "weekly", "once", "twice", "night", "morning",
-        "afternoon", "food", "avoid", "month", "months", "weeks", "days", "times"
+    keywords = r"\b(?:daily|weekly|once|twice|night|morning|afternoon|food|avoid|months?|weeks|days|times)\b"
+    return [
+        {"text": line.strip(), "assigned_medicine": None, "requires_review": True}
+        for line in ocr_text.splitlines()
+        if re.search(keywords, line, re.IGNORECASE)
     ]
-    instructions = []
-    for line in lines:
-        lower_line = line.lower()
-        if any(re.search(rf"\b{re.escape(keyword)}\b", lower_line) for keyword in instruction_keywords):
-            instructions.append({"text": line, "assigned_medicine": None, "requires_review": True})
-    return instructions
 
 
+def _prepare_image(contents: bytes) -> bytes:
+    image = ImageOps.exif_transpose(Image.open(io.BytesIO(contents)))
+    image = ImageOps.grayscale(image)
+    factor = 2200 / max(image.size)
+    image = image.resize(
+        (max(1, int(image.width * factor)), max(1, int(image.height * factor))),
+        Image.Resampling.LANCZOS,
+    )
+    image = ImageOps.autocontrast(image, cutoff=1)
+
+    # Keep under the free OCR API file-size limit
+    buffer, quality = io.BytesIO(), 85
+    while True:
+        buffer.seek(0)
+        buffer.truncate(0)
+        image.save(buffer, format="JPEG", quality=quality, optimize=True)
+        if buffer.tell() <= 950 * 1024:
+            return buffer.getvalue()
+        if quality > 65:
+            quality -= 10
+        else:
+            image = image.resize(
+                (max(1, int(image.width * 0.85)), max(1, int(image.height * 0.85))),
+                Image.Resampling.LANCZOS,
+            )
+            quality = 75
+
+
+AI_PROMPT = """Read this prescription image. List only medicines, never advice or patient details.
+For each medicine give:
+medicine_name: the brand or generic name as written, without Tab/Cap/Syp.
+strength: only the strength written for the product, such as "650 mg" or "250/5". Never the amount to take (like 3 mL or 1 tablet). Never add a unit or number that is not written. Empty if none.
+form: Tablet, Capsule, Syrup, Ointment, Drops, Injection, Inhaler, or empty if unclear.
+raw_text: the whole written line with its instructions, copied exactly.
+unsure: true if any letter or digit of the name or strength is hard to read."""
+
+AI_SCHEMA = {
+    "type": "ARRAY",
+    "items": {
+        "type": "OBJECT",
+        "properties": {
+            "medicine_name": {"type": "STRING"},
+            "strength": {"type": "STRING"},
+            "form": {"type": "STRING"},
+            "raw_text": {"type": "STRING"},
+            "unsure": {"type": "BOOLEAN"},
+        },
+        "required": ["medicine_name", "strength", "form", "raw_text", "unsure"],
+    },
+}
+
+
+async def read_with_ai(image_bytes: bytes, api_key: str) -> dict:
+    # if one model is busy, try the next
+    models_to_try = [
+        os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+        "gemini-3.5-flash",
+    ]
+    body = {
+        "contents": [{"parts": [
+            {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(image_bytes).decode()}},
+            {"text": AI_PROMPT},
+        ]}],
+        "generationConfig": {"responseMimeType": "application/json", "responseSchema": AI_SCHEMA},
+    }
+    problem = "no model answered"
+    medicines = None
+    async with httpx.AsyncClient(timeout=25.0) as client:
+        for attempt, model in enumerate(models_to_try):
+            if attempt:
+                await asyncio.sleep(1)
+            try:
+                response = await client.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": api_key},
+                    json=body,
+                )
+                response.raise_for_status()
+                parts = response.json()["candidates"][0]["content"]["parts"]
+                medicines = json.loads("".join(p.get("text", "") for p in parts))
+                break
+            except httpx.HTTPStatusError as error:
+                code = error.response.status_code
+                problem = f"{model} returned {code}"
+                if code not in (404, 429, 500, 502, 503, 504):
+                    break  # a bad key or request will not fix itself
+            except (httpx.RequestError, KeyError, IndexError, ValueError) as error:
+                problem = f"{model}: {type(error).__name__}"
+
+    if medicines is None:
+        raise HTTPException(502, f"AI reading failed ({problem}). Please try again in a few minutes.")
+
+    for med in medicines:
+        raw = med["raw_text"]
+        med["strengths"] = [med["strength"]] if med["strength"] else []
+        med["slots"] = _parse_slots(raw)
+        med["duration_days"] = _parse_duration_days(raw)
+        med["instructions"] = [raw]
+        med["requires_review"] = True
+
+    text = "\n".join(m["raw_text"] for m in medicines)
+    return {
+        "success": True,
+        "message": "Prescription read by AI. Check every field.",
+        "ocr_text": text,
+        "ocr_words": [],
+        "ocr_lines": {"left_column": [], "right_column": []},
+        "detected_lines": text.splitlines(),
+        "medicines": medicines,
+        "instruction_candidates": [],
+        "requires_review": True,
+    }
 
 
 @app.post("/prescriptions/analyze")
 async def analyze_prescription(
     file: UploadFile = File(...),
-    current_user: models.User = Depends(auth.get_current_user)
+    current_user: models.User = Depends(auth.get_current_user),
 ):
-    allowed_types = ["image/jpeg", "image/png", "image/webp"]
-
-    if file.content_type not in allowed_types:
-        raise HTTPException(
-            status_code=400,
-            detail="Please upload a JPG, PNG, or WEBP image."
-        )
+    if file.content_type not in ["image/jpeg", "image/png", "image/webp"]:
+        raise HTTPException(400, "Please upload a JPG, PNG, or WEBP image.")
 
     try:
         contents = await file.read()
-
         if not contents:
-            raise HTTPException(
-                status_code=400,
-                detail="Uploaded image is empty."
-            )
-
+            raise HTTPException(400, "Uploaded image is empty.")
         if len(contents) > 10 * 1024 * 1024:
-            raise HTTPException(
-                status_code=413,
-                detail="Image must be smaller than 10 MB."
-            )
+            raise HTTPException(413, "Image must be smaller than 10 MB.")
 
-        # Image preprocessing
-        image = Image.open(io.BytesIO(contents))
-        image = ImageOps.exif_transpose(image)
-        image = ImageOps.grayscale(image)
+        ai_key = os.getenv("GEMINI_API_KEY")
+        if ai_key:
+            return await read_with_ai(_prepare_image(contents), ai_key)
 
-        width, height = image.size
-        factor = 2200 / max(width, height)
-        image = image.resize((int(width * factor), int(height * factor)), Image.Resampling.LANCZOS)
-        image = ImageOps.autocontrast(image, cutoff=1)
-
-        # Extract text using OCR.space API
         api_key = os.getenv("OCR_SPACE_API_KEY")
-
         if not api_key:
-            raise HTTPException(
-                status_code=503,
-                detail="OCR API key is not configured."
-            )
+            raise HTTPException(503, "OCR API key is not configured.")
 
-        # Compress image to fit the free API file-size limit
-        image_buffer = io.BytesIO()
-        quality = 85
+        image_bytes = _prepare_image(contents)
 
-        while True:
-            image_buffer.seek(0)
-            image_buffer.truncate(0)
-
-            image.save(
-                image_buffer,
-                format="JPEG",
-                quality=quality,
-                optimize=True
-            )
-
-            if image_buffer.tell() <= 950 * 1024:
-                break
-
-            if quality > 45:
-                quality -= 10
-            else:
-                width, height = image.size
-                image = image.resize(
-                    (
-                        max(1, int(width * 0.8)),
-                        max(1, int(height * 0.8))
-                    ),
-                    Image.Resampling.LANCZOS
-                )
-                quality = 75
-
-        image_bytes = image_buffer.getvalue()
-
-        # Send image to OCR.space
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
                 for engine_no in ("2", "1"):
                     response = await client.post(
                         "https://api.ocr.space/parse/image",
                         headers={"apikey": api_key},
-                        data={"language": "eng", "isOverlayRequired": "true", "isTable": "true",
-                              "scale": "true", "detectOrientation": "true", "OCREngine": engine_no},
+                        data={
+                            "language": "eng",
+                            "isOverlayRequired": "true",
+                            "isTable": "true",
+                            "scale": "true",
+                            "detectOrientation": "true",
+                            "OCREngine": engine_no,
+                        },
                         files={"file": ("prescription.jpg", image_bytes, "image/jpeg")},
                     )
                     response.raise_for_status()
@@ -1219,85 +1415,38 @@ async def analyze_prescription(
                     pages = ocr_result.get("ParsedResults") or []
                     if pages and pages[0].get("ParsedText", "").strip():
                         break
-
         except httpx.RequestError:
-            raise HTTPException(
-                status_code=502,
-                detail="Could not connect to the OCR service."
-            )
-
+            raise HTTPException(502, "Could not connect to the OCR service.")
         except httpx.HTTPStatusError:
-            raise HTTPException(
-                status_code=502,
-                detail="OCR service returned an HTTP error."
-            )
+            raise HTTPException(502, "OCR service returned an HTTP error.")
 
-        # Check OCR processing result
         if ocr_result.get("IsErroredOnProcessing"):
-            raise HTTPException(
-                status_code=502,
-                detail="OCR failed: " + str(
-                    ocr_result.get(
-                        "ErrorMessage",
-                        "Unknown OCR error"
-                    )
-                )
-            )
+            raise HTTPException(502, f"OCR failed: {ocr_result.get('ErrorMessage', 'Unknown OCR error')}")
 
-        parsed_results = ocr_result.get("ParsedResults", [])
-
-        if not parsed_results:
-            raise HTTPException(
-                status_code=422,
-                detail="No readable text found in the prescription."
-            )
-
-        extracted_text = parsed_results[0].get("ParsedText", "")
-
-        # Collect OCR words and their positions
-        ocr_words = []
-
-        overlay = parsed_results[0].get("TextOverlay", {})
-        overlay_lines = overlay.get("Lines", [])
-
-        for line in overlay_lines:
-            for word in line.get("Words", []):
-                word_text = word.get("WordText", "").strip()
-
-                if word_text:
-                    ocr_words.append({
-                        "text": word_text,
-                        "x": word.get("Left", 0),
-                        "y": word.get("Top", 0),
-                        "width": word.get("Width", 0),
-                        "height": word.get("Height", 0),
-                        "confidence": word.get("Confidence", 0)
-                    })
-
-        # Group OCR words into lines
-        ocr_lines = group_ocr_words_into_lines(ocr_words)
-
+        pages = ocr_result.get("ParsedResults") or []
+        extracted_text = pages[0].get("ParsedText", "") if pages else ""
         if not extracted_text.strip():
-            raise HTTPException(
-                status_code=422,
-                detail="No readable text found. Please upload a clearer image."
-            )
+            raise HTTPException(422, "No readable text found. Please upload a clearer image.")
 
-        # Process extracted text using spaCy
-        _ = nlp(extracted_text)
-
-        detected_lines = [
-            line.strip()
-            for line in extracted_text.splitlines()
-            if line.strip()
+        overlay = pages[0].get("TextOverlay") or {}
+        ocr_words = [
+            {
+                "text": w.get("WordText", "").strip(),
+                "x": w.get("Left", 0),
+                "y": w.get("Top", 0),
+                "width": w.get("Width", 0),
+                "height": w.get("Height", 0),
+                "confidence": w.get("Confidence", 0),
+            }
+            for line in overlay.get("Lines", [])
+            for w in line.get("Words", [])
+            if w.get("WordText", "").strip()
         ]
 
-        # Extract medicine and instruction details
-        medicines = extract_medicine_details(detected_lines)
-
-        instruction_candidates = extract_instruction_candidates(
-            extracted_text
-        )
+        ocr_lines = group_ocr_words_into_lines(ocr_words)
+        detected_lines = [entry["text"] for entry in ocr_lines["left_column"]] or [
+            line.strip() for line in extracted_text.splitlines() if line.strip()
+        ]
 
         return {
             "success": True,
@@ -1306,20 +1455,15 @@ async def analyze_prescription(
             "ocr_words": ocr_words,
             "ocr_lines": ocr_lines,
             "detected_lines": detected_lines,
-            "medicines": medicines,
-            "instruction_candidates": instruction_candidates,
-            "requires_review": True
+            "medicines": extract_medicine_details(detected_lines),
+            "instruction_candidates": extract_instruction_candidates(extracted_text),
+            "requires_review": True,
         }
 
     except HTTPException:
         raise
-
     except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Prescription analysis failed: {str(error)}"
-        )
-
+        raise HTTPException(500, f"Prescription analysis failed: {error}")
     finally:
         await file.close()
 
