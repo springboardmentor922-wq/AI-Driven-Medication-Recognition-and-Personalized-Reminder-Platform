@@ -4,6 +4,8 @@
 
 PillSync is a full-stack MERN application that helps users manage their medications, recognize prescription information using Google Gemini AI, schedule personalized reminders, and track daily medication history.
 
+### LIVE LINK: https://pillsync-anish.vercel.app/
+
 ## 🚀 Features
 
 - User registration and login
