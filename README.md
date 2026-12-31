@@ -2,8 +2,8 @@
 
 PillSync is an AI-assisted medication management web application. It helps patients organize medicines, review prescription information extracted with OCR, manage dose schedules, track adherence, and estimate when medicine stock may run out. Patients can authorize caregivers to monitor permitted information, and administrators have a separate platform-management experience.
 
-[Live link](https://pillsync-sigma.vercel.app)
-[Live Demo](https://youtu.be/7-FGBMzJhgA)
+<a href="https://pillsync-sigma.vercel.app" target="_blank" rel="noopener noreferrer">Live link</a><br />
+<a href="https://youtu.be/7-FGBMzJhgA" target="_blank" rel="noopener noreferrer">Live Demo</a>
 
 ## Project workflow
 
