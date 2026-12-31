@@ -789,6 +789,330 @@
   ],
   "notifications": [
     {
+      "id": "notif_1798463100606",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T13:05:00.606Z"
+    },
+    {
+      "id": "notif_1798463100601",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T13:05:00.601Z"
+    },
+    {
+      "id": "notif_1798463100597",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T13:05:00.597Z"
+    },
+    {
+      "id": "notif_1798462800527",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T13:00:00.528Z"
+    },
+    {
+      "id": "notif_1798462800520",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T13:00:00.520Z"
+    },
+    {
+      "id": "notif_1798462800512",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T13:00:00.512Z"
+    },
+    {
+      "id": "notif_1798462500494",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:55:00.494Z"
+    },
+    {
+      "id": "notif_1798462500490",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:55:00.490Z"
+    },
+    {
+      "id": "notif_1798462500485",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:55:00.485Z"
+    },
+    {
+      "id": "notif_1798462200767",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:50:00.767Z"
+    },
+    {
+      "id": "notif_1798462200763",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:50:00.763Z"
+    },
+    {
+      "id": "notif_1798462200760",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:50:00.760Z"
+    },
+    {
+      "id": "notif_1798461900192",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:45:00.192Z"
+    },
+    {
+      "id": "notif_1798461900187",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:45:00.187Z"
+    },
+    {
+      "id": "notif_1798461900182",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:45:00.182Z"
+    },
+    {
+      "id": "notif_1798461601017",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:40:01.017Z"
+    },
+    {
+      "id": "notif_1798461601007",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:40:01.007Z"
+    },
+    {
+      "id": "notif_1798461601000",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:40:01.000Z"
+    },
+    {
+      "id": "notif_1798461300968",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:35:00.968Z"
+    },
+    {
+      "id": "notif_1798461300958",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:35:00.958Z"
+    },
+    {
+      "id": "notif_1798461300953",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:35:00.953Z"
+    },
+    {
+      "id": "notif_1798461000310",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:30:00.310Z"
+    },
+    {
+      "id": "notif_1798461000305",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:30:00.305Z"
+    },
+    {
+      "id": "notif_1798461000302",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:30:00.302Z"
+    },
+    {
+      "id": "notif_1798460700576",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_1797250478175_dl6qr_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:25:00.576Z"
+    },
+    {
+      "id": "notif_1798460700571",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (08:30) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_002_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:25:00.571Z"
+    },
+    {
+      "id": "notif_1798460700567",
+      "userId": "usr_pat_001",
+      "type": "reminder",
+      "title": "Due Medication Reminder",
+      "message": "You have a scheduled dose (09:00) pending check-off.",
+      "data": {
+        "doseId": "dose_1798459962321_sch_001_0_hn2iw"
+      },
+      "isRead": false,
+      "createdAt": "2026-12-28T12:25:00.567Z"
+    },
+    {
       "id": "notif_1798460400823",
       "userId": "usr_pat_001",
       "type": "reminder",
