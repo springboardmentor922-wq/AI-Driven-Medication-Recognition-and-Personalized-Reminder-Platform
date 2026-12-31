@@ -301,7 +301,6 @@ This section documents the development journey of PillSync, from the initial pro
 11. Caregiver dashboard.
 12. Final project walkthrough.
 
-*Replace YOUR_VIDEO_ID with the actual YouTube video ID after publishing your demonstration.*
 
 ---
 
