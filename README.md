@@ -323,7 +323,7 @@ The following screenshots showcase the actual PillSync application interface and
 
 ### 1. Login and Registration
 
-![PillSync Login](frontend/public/screenshots/login.png)
+(frontend/public/screenshots/login.png)
 
 ### 2. Patient Dashboard
 
