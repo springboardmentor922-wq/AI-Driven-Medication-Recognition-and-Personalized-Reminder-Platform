@@ -1,0 +1,29 @@
+.env
+google_credentials.json
+token.json
+# Environment and secrets
+.env
+.env.*
+!.env.example
+google_credentials.json
+token.json
+
+# Virtual environments
+.venv/
+venv/
+.deploy-check/
+__pycache__/
+*.pyc
+
+# Databases and backups
+*.dump
+*.sql
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+
+# Testing and editor files
+.pytest_cache/
+.vscode/
+.idea/

@@ -1,0 +1,65 @@
+﻿# Include only application source folders
+/*
+!/backend/
+!/frontend/
+!/.gitignore
+!/README.md
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*serviceAccount*.json
+*service-account*.json
+token.json
+firebase-adminsdk*.json
+
+# Database files and backups
+*.sql
+*.dump
+*.backup
+*.bak
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+
+# Dependencies and generated files
+node_modules/
+dist/
+build/
+.venv/
+venv/
+.deploy-check/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+
+# Editor and operating system files
+.vscode/
+.idea/
+desktop.ini
+.DS_Store
+*.log
+
+# Local administration and verification scripts
+backend/Dockerfile.txt
+backend/compare_cloud_schema.py
+backend/init_cloud_db.py
+backend/reset_admin_password.py
+backend/setup_test_schema.py
+backend/create_presentation.py
+backend/create_presentation_final.py
+backend/apply_*.py
+
+# Optional local documentation deliverables
+backend/*.pptx
+
+# Local test scripts - review separately
+backend/test_*.py
