@@ -71,7 +71,7 @@ The platform also provides caregiver functionality to support patient medication
 - Visual analytics using charts.
 - Historical medication tracking.
 
-### 5. AI-Based Prescription OCR
+### 5. Prescription OCR
 
 - Extract medication information from printed prescriptions and medicine packages.
 - Support for image and PDF uploads.
@@ -87,7 +87,7 @@ The platform also provides caregiver functionality to support patient medication
 
 **OCR technologies:** Tesseract OCR and PyMuPDF.
 
-*The current OCR implementation focuses on printed text and pdf*
+*The current OCR implementation focuses on printed text in images and PDF files, not handwritten prescriptions.*
 
 ### 6. Medicine Stock Management
 
@@ -134,7 +134,7 @@ The platform also provides caregiver functionality to support patient medication
 |---|---|
 | Frontend | React.js |
 | Build Tool | Vite |
-| Programming Language | JavaScript, Python |
+| Programming Languages | JavaScript, Python |
 | Backend Framework | FastAPI |
 | Database | MySQL |
 | Production Database | TiDB Cloud |
@@ -156,42 +156,42 @@ The platform also provides caregiver functionality to support patient medication
 ## 🏗️ System Architecture
 
 ```text
-                    PILL SYNC
-                        |
-          +-------------+-------------+
-          |             |             |
-        ADMIN        PATIENT       CAREGIVER
-          |             |             |
-          +-------------+-------------+
-                        |
-                        v
-                REACT + VITE
-                  FRONTEND
-                        |
-                    REST API
-                        |
-                        v
-                 FASTAPI BACKEND
-                        |
-       +----------------+----------------+
-       |                |                |
-       v                v                v
-  Authentication   Medication          OCR
-                   Management
-       |                |                |
-       +----------------+----------------+
-                        |
-           +------------+------------+
-           |            |            |
-           v            v            v
-        MySQL       APScheduler   Analytics
-           |            |
-           |            v
-           |      Notification Services
-           |          /       \
-           |      Firebase    Gmail
-           |          |
-           +----------+
+                       PILL SYNC
+                           |
+             +-------------+-------------+
+             |             |             |
+           ADMIN        PATIENT       CAREGIVER
+             |             |             |
+             +-------------+-------------+
+                           |
+                           v
+                    REACT + VITE
+                      FRONTEND
+                           |
+                       REST API
+                           |
+                           v
+                    FASTAPI BACKEND
+                           |
+          +----------------+----------------+
+          |                |                |
+          v                v                v
+    Authentication   Medication            OCR
+                     Management
+          |                |                |
+          +----------------+----------------+
+                           |
+              +------------+------------+
+              |            |            |
+              v            v            v
+           MySQL      APScheduler   Analytics
+              |            |
+              |            v
+              |     Notification Services
+              |         /         \
+              |     Firebase      Gmail
+              |         |
+              +---------+
 ```
 
 ---
@@ -210,11 +210,23 @@ AI-Driven-Medication-Recognition-and-Personalized-Reminder-Platform/
 │   └── requirements.txt
 │
 ├── frontend/
+│   ├── public/
+│   │   └── screenshots/
+│   │       ├── login.png
+│   │       ├── patient-dashboard.png
+│   │       ├── medication-management.png
+│   │       ├── medication-schedule.png
+│   │       ├── medication-history.png
+│   │       ├── adherence-analytics.png
+│   │       ├── caregiver-dashboard.png
+│   │       └── admin-dashboard.png
+│   │
 │   ├── src/
 │   │   ├── components/
 │   │   ├── pages/
 │   │   ├── services/
 │   │   └── assets/
+│   │
 │   ├── package.json
 │   └── vite.config.js
 │
@@ -251,7 +263,7 @@ Throughout development, features were implemented, tested, debugged, and improve
 
 The application was tested locally through its main user workflows.
 
-| Module | Testing |
+| Module | Testing Status |
 |---|---|
 | Patient Registration and Login | Tested |
 | Medication CRUD | Tested |
@@ -260,13 +272,13 @@ The application was tested locally through its main user workflows.
 | Medication History | Tested |
 | Stock Management | Tested |
 | Low-Stock Detection | Tested |
-| OCR | Tested |
+| Prescription OCR | Tested |
 | Medication Analytics | Tested |
 | Caregiver Functionality | Tested |
 | Admin Functionality | Tested locally |
 | Push and Email Notifications | Tested locally |
 
-
+*Production notification delivery is still under investigation. Local notification functionality has been demonstrated successfully.*
 
 ---
 
@@ -301,35 +313,45 @@ This section documents the development journey of PillSync, from the initial pro
 11. Caregiver dashboard.
 12. Final project walkthrough.
 
+*Replace YOUR_VIDEO_ID with the actual YouTube video ID after publishing your demonstration.*
 
 ---
 
 ## 🖼️ Application Screenshots
 
-Screenshots of the actual application can be added here to demonstrate the user interface and functionality.
+The following screenshots showcase the actual PillSync application interface and its major modules.
 
-| Module | Screenshot |
-|---|---|
-| Login and Registration | Add screenshot |
-| Patient Dashboard | Add screenshot |
-| Medication Management | Add screenshot |
-| Medication Reminders | Add screenshot |
-| Medication History | Add screenshot |
-| Analytics Dashboard | Add screenshot |
-| OCR Prescription Scanner | Add screenshot |
-| Stock Management | Add screenshot |
-| Caregiver Dashboard | Add screenshot |
-| Admin Dashboard | Add screenshot |
+### 1. Login and Registration
 
-Recommended location for screenshots:
+![PillSync Login](frontend/public/screenshots/login.png)
 
-```text
-frontend/
-└── public/
-    └── screenshots/
-```
+### 2. Patient Dashboard
 
-You can then reference screenshots in this README using their repository-relative paths.
+![Patient Dashboard](frontend/public/screenshots/patient-dashboard.png)
+
+### 3. Medication Management
+
+![Medication Management](frontend/public/screenshots/medication-management.png)
+
+### 4. Medication Schedule
+
+![Medication Schedule](frontend/public/screenshots/medication-schedule.png)
+
+### 5. Medication History
+
+![Medication History](frontend/public/screenshots/medication-history.png)
+
+### 6. Adherence Analytics
+
+![Adherence Analytics](frontend/public/screenshots/adherence-analytics.png)
+
+### 7. Caregiver Dashboard
+
+![Caregiver Dashboard](frontend/public/screenshots/caregiver-dashboard.png)
+
+### 8. Admin Dashboard
+
+![Admin Dashboard](frontend/public/screenshots/admin-dashboard.png)
 
 ---
 
@@ -450,10 +472,11 @@ PillSync has also been deployed using cloud services.
 
 ### Live Application
 
-**Frontend:** https://pillsync-web.vercel.app/
+**Frontend:** [https://pillsync-web.vercel.app/](https://pillsync-web.vercel.app/)
 
-**Backend Health Check:** https://pillsync-backend-dg6i.onrender.com/health
+**Backend Health Check:** [https://pillsync-backend-dg6i.onrender.com/health](https://pillsync-backend-dg6i.onrender.com/health)
 
+*Note: The backend uses a free hosting tier and may take time to wake after inactivity. Production notification delivery is still being investigated.*
 
 ---
 
@@ -491,7 +514,8 @@ LNCT University
 
 **Project:** AI-Driven Medication Recognition and Personalized Reminder Platform
 
-**GitHub Repository:**  
+**GitHub Repository:**
+
 [View PillSync Source Code](https://github.com/springboardmentor922-wq/AI-Driven-Medication-Recognition-and-Personalized-Reminder-Platform/tree/mayur-bende-AI-Driven-Medication-Recognition-and-Personalized-Reminder-Platform)
 
 ---
