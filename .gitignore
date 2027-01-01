@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.db
+*.db-journal
+.jwt-secret
+node_modules/
+dist/
+firebase-service-account.json
+*.log

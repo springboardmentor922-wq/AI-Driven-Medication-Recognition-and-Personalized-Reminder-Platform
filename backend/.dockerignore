@@ -1,0 +1,8 @@
+.env
+.env.*
+*.db
+.jwt-secret
+__pycache__
+.venv
+tests
+.pytest_cache
